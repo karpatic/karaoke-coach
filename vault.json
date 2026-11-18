@@ -1,0 +1,11 @@
+{
+  "format": "karaoke-coach-vault",
+  "version": 1,
+  "kdf": {
+    "name": "PBKDF2",
+    "hash": "SHA-256",
+    "iterations": 600000,
+    "salt": "Cc29RS4y73dQhnS9Nmtb+RzUyrd3JOCilkuwWVIGApg="
+  },
+  "libraryId": "2b518ea3ca671c9f1c147205f718312a"
+}

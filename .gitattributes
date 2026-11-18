@@ -1,0 +1,2 @@
+encrypted/*.bin -text -diff
+*.woff2 -text -diff
