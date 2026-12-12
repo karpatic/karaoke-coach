@@ -90,3 +90,30 @@ export class LivePitchWindow {
     return this.latestResult;
   }
 }
+
+/** Direction hints need a consistent error over actual detections. An octave
+ * jump or a rest is a reason to reacquire, not to coach a big pitch change. */
+export class PitchAdvice {
+  constructor(){ this.reset(); }
+  reset() { this.run=[];this.label=''; }
+  update(time,delta,tolerance) {
+    if (!Number.isFinite(time) || !Number.isFinite(delta) || Math.abs(delta)>3) {
+      this.reset();
+      return '';
+    }
+    const prev=this.run.at(-1);
+    if (prev && time<=prev.time) return this.label;
+    if (prev && time-prev.time>.035) this.reset();
+    this.run.push({time,delta});
+    while(this.run[0].time<time-.16-1e-6)this.run.shift();
+    const n=this.run.length;
+    const matched=this.run.filter(sample=>Math.abs(sample.delta)<=tolerance).length;
+    const sharp=this.run.filter(sample=>sample.delta>tolerance).length;
+    if (n>=3 && matched>=n*.7) {
+      this.label='In tune';
+    } else if(n>=6 && time-this.run[0].time>=.095 && Math.max(sharp,n-sharp-matched)>=n*.75) {
+      this.label=sharp>n/2 ? 'A little lower ↓' : 'A little higher ↑';
+    } else this.label='';
+    return this.label;
+  }
+}

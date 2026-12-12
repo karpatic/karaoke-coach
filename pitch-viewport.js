@@ -57,6 +57,99 @@ export function songPitchRange(song, {start = -Infinity,end = Infinity,minSpan =
   return fitRange(notes.map(note=>note.midi),minSpan,padding);
 }
 
+/** One full-song guide range, fixed until the user explicitly selects another song. */
+export class SongPitchViewport {
+  constructor({minSpan = 8,padding = 2} = {}) {
+    this.minSpan = Math.max(1,Number.isFinite(minSpan) ? minSpan : 8);
+    this.padding = Math.max(0,Number.isFinite(padding) ? padding : 2);
+    this.select(null);
+  }
+
+  get range() { return copyRange(this._range); }
+  get frozen() { return this._frozen; }
+
+  select(song) {
+    this._song = song;
+    this._frozen = false;
+    this.hasRange = false;
+    this._range = neutralRange(this.minSpan);
+    return this.prepare(song);
+  }
+
+  prepare(song) {
+    if (song !== this._song || this._frozen || !song || song.noTrack) return this.range;
+    // Difficulty affects the smoothed curve, not the recording's physical pitch span.
+    const contour = [song.correctedPitchContour || song.rawPitchContour,song.pitchContour].find(candidate =>
+      Array.isArray(candidate?.frames) && candidate.frames.some(frame=>isPitch(frame?.midi)&&Number.isFinite(frame.time)));
+    const notes = Array.isArray(song.notes) ? song.notes : [];
+    this.hasRange = !!contour || notes.some(note=>isPitch(note?.midi));
+    this._range = this.hasRange ? songPitchRange({pitchContour:contour,notes},
+      {minSpan:this.minSpan,padding:this.padding}) : neutralRange(this.minSpan);
+    return this.range;
+  }
+
+  freeze(song) {
+    if (song === this._song) {
+      this.prepare(song);
+      this._frozen = true;
+    }
+    return this.range;
+  }
+}
+
+/** Display offset only. Never fold individual mic readings onto their nearest target. */
+export class GuideOctave {
+  constructor(mode) {
+    this.setMode(mode);
+    this.reset();
+  }
+
+  setMode(mode) {
+    this.mode = ['original','lower','higher'].includes(mode) ? mode : 'auto';
+  }
+
+  get shift() {
+    if (this.mode === 'auto') return this.detected ?? 0;
+    return this.mode === 'lower' ? -12 : this.mode === 'higher' ? 12 : 0;
+  }
+
+  reset() {
+    this.detected = null;
+    this.clearEvidence();
+  }
+
+  // Keep the resolved octave across pauses, seeks and phrase retries.
+  clearEvidence() {
+    this.votes = [];
+  }
+
+  observe(time,midi,reference) {
+    if (!Number.isFinite(time) || !isPitch(midi) || !isPitch(reference)) return;
+    const difference = midi-reference;
+    const shift = difference < -6 ? -12 : difference > 6 ? 12 : 0;
+    if (Math.abs(difference-shift) > 3) return;
+
+    // Use capture time, so a slow frame, a gap or a held display dot cannot vote
+    // for missing audio. Keep tracking while pinned for a quick return to Auto.
+    const previous = this.votes.at(-1);
+    if (previous && time <= previous.time) return;
+    if (previous && time-previous.time > .75) this.clearEvidence();
+    const seconds = this.votes.length ? Math.min(.03,time-previous.time) : 0;
+    this.votes.push({time,shift,seconds});
+    while (this.votes[0].time < time-2) this.votes.shift();
+    if (this.detected === shift) return;
+
+    let total = 0, support = 0;
+    for (const vote of this.votes) {
+      total += vote.seconds;
+      if (vote.shift === shift) support += vote.seconds;
+    }
+    // Acquire quickly, then require a sustained change to move the scale again.
+    const required = this.detected === null ? .5 : 1.25;
+    if (support+EPSILON >= required && support >= .7*total) this.detected = shift;
+  }
+}
+
 /** Follow recent voice samples without letting one octave glitch resize the chart. */
 export class PitchViewport {
   constructor({minSpan = 12,padding = 2,historySeconds = 10,confirmationSeconds = .1,

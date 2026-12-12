@@ -1,0 +1,20 @@
+Karaoke Coach audience sounds
+
+Both source recordings were released under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+“Applause 1.WAV” by Sandermotions
+https://freesound.org/people/Sandermotions/sounds/277022/
+
+“Crowd cheer.wav” by BeeProductive
+https://freesound.org/people/BeeProductive/sounds/430046/
+
+applause.mp3 mixes 0.96–2.14 s of the first recording with a quieter
+layer from 0.54–1.72 s of the second.
+
+cheer.mp3 mixes 2.20–4.10 s of the first recording with a stronger
+cheering layer from 0.35–2.25 s of the second.
+
+Both edits use the high-quality MP3 previews supplied by Freesound.
+Processing includes a mono downmix, 120 Hz high-pass filter, level
+matching, soft peak compression, fades and 32 kHz, 96 kb/s MP3 encoding.

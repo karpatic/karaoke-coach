@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Light up the stage · Karaoke Coach</title>
+  <link rel="stylesheet" href="effects.css">
+  <script type="module" src="effects.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand"><i></i> karaoke coach<span>.</span></div>
+      <span class="eyebrow">Singing rewards</span>
+    </header>
+    <h1>Light up the stage<span>.</span></h1>
+    <p class="intro">Sing with the mic on. The gauge shows how much of the last <b>7 seconds of melody</b> you matched. The galaxy speeds up with you. Pauses and instrumental breaks hold your level.</p>
+    <div class="definitions">
+      <div><strong>In tune</strong>How much of what you sang matched the melody?</div>
+      <div><strong>Coverage</strong>How much of the melody did you sing?</div>
+      <div><strong>Energy</strong>Gain 1 per second in tune. Lose ¼ per missed second.</div>
+    </div>
+    <section id="tiers" aria-label="How to reach each level"></section>
+    <p class="caption">Reach all three targets to earn a level. Your rocket banks closer during a roll. Its center pin stays on your pitch.</p>
+    <section class="galaxy" id="galaxy">
+      <div>
+        <h2>Build your galaxy</h2>
+        <p><span class="pick">Pick a planet to preview the sky. </span>Each diamond makes one planet pulse. Rings and clean jumps light them all. At <b>91% matched</b>, the sun joins all eight.</p>
+        <p>The whale brings the northern lights. They can also appear at launch or after a hit following 6 seconds at <b>60% matched</b>. During Supernova, three dolphins swim in the lights.</p>
+      </div>
+      <canvas id="show-galaxy" aria-hidden="true"></canvas>
+      <div id="planets" role="group" aria-label="Preview planets by percentage matched"></div>
+    </section>
+    <section class="trail" id="rocket">
+      <div class="trail-art">
+        <canvas id="show-trail" aria-hidden="true"></canvas>
+        <button id="try-nova">Preview the star trail</button>
+      </div>
+      <div>
+        <h2>Nine diamonds ignite Supernova</h2>
+        <p>Each diamond lights a portal arc and adds <b>+10</b>. A gold ring releases a visitor for <b>+50</b>, or <b>+100</b> after four straight diamonds.</p>
+        <p>The ninth diamond adds a <b>+100</b> bonus. Your next catches earn <b>2× star points</b> for 8 seconds of melody. Misses keep your charge. Your planets pulse and orbit the star. Jets erupt at launch and on gold impacts. Charging resumes after the boost.</p>
+        <canvas id="visitors" width="1225" height="120" role="img" aria-label="A sealed saucer, humpback whale, open saucer with an alien pilot, spaghetti creature in clouds, astronaut and aurora dolphin"></canvas>
+      </div>
+    </section>
+    <section class="moments">
+      <h2>Notes worth celebrating</h2>
+      <p>For these badges, hit at least <b>55% in tune</b> and <b>45% coverage</b> over the last 4 seconds.</p>
+      <div class="row">
+        <article>
+          <svg viewBox="0 0 160 40" aria-hidden="true"><path d="M5 24Q29 22 44 24T85 24H151"/><circle cx="80" cy="24" r="11"/><circle cx="80" cy="24" r="3"/></svg>
+          <h3>Steady pitch</h3>
+          <p>Hold for <b>0.65 s</b> to send out a ripple and hear a soft chime.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 160 40" aria-hidden="true"><path d="M4 27Q20 24 38 26T74 25T111 22T155 22"/><path d="M37 6V14M33 10H41M100 2V14M94 8H106M146 7V15M142 11H150"/></svg>
+          <h3>In-tune run</h3>
+          <p>Keep going for <b>2.5 s</b>, then <b>5 s</b> and every 5 s after that. Watch the sparks grow.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 160 40" aria-hidden="true"><path d="M3 32H42L67 9H107L128 30H156"/><circle cx="83" cy="9" r="4"/></svg>
+          <h3>Clean rise or drop</h3>
+          <p>Land a jump of about <b>4 semitones</b> up or down. A leap of <b>6+</b> can trigger a bigger burst.</p>
+        </article>
+      </div>
+    </section>
+    <section class="sound">
+      <div>
+        <h3>Give the crowd a beat</h3>
+        <p>Allow 2.7 s between louder reactions and 12 s to earn the same cheer again. Stay on fire for another 18 s to hear an encore.</p>
+      </div>
+      <div>
+        <h3>Chimes have their own rhythm</h3>
+        <p>Since the last chime, allow 2.2 s for a jump, 4 s for a run or 6.5 s for a steady note. Badges can still light up in between.</p>
+      </div>
+    </section>
+    <footer><b>Total</b> = pitch score + star bonus. Personal bests use the pitch score out of 10,000. Turn off Star trails in Sound settings for pitch alone.</footer>
+  </main>
+  <nav aria-label="Preview the effects">
+    <button id="motion" aria-pressed="false">Animate the stages</button>
+    <button data-clip="applause">Hear applause</button>
+    <button data-clip="cheer">Hear the cheer</button>
+    <button id="print">Print guide</button>
+  </nav>
+</body>
+</html>

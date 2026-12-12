@@ -25,7 +25,9 @@
     <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 4 6 8H3v8h3l5 4ZM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
-    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+
+    <symbol id="i-loop" viewBox="0 0 24 24"><path d="M20 11V9a4 4 0 0 0-4-4H4m4-3L4 5l4 3M4 13v2a4 4 0 0 0 4 4h12m-4-3 4 3-4 3"/></symbol>
+
   </defs></svg>
 
   <div class="app-shell">
@@ -37,34 +39,141 @@
 
     <main>
       <div class="practice-space">
-      <section class="intro" aria-labelledby="main-title">
-        <div><p class="eyebrow"><span></span> LESS PERFECTION. MORE FEELING.</p><h1 id="main-title">Your room. <span>Your stage.</span></h1><p class="intro-copy">Your favorite songs. A quieter guide voice. Room for you to sing.</p></div>
-        <div class="headphone-tip"><span class="tip-icon"><svg><use href="#i-headphones"/></svg></span><p>A little tip<span>Headphones on. World off.</span></p></div>
-      </section>
-
       <section class="stage-card" id="stage" aria-label="Karaoke player">
         <div class="now-playing">
-          <div class="track-info"><div class="mini-art" id="mini-art"><svg><use href="#i-spark"/></svg></div><div><p class="eyebrow" id="track-label">ON THE MIC</p><h2 id="song-title">Just my voice</h2><p id="song-meta">Sing or hum with no backing track and no time limit.</p></div></div>
-          <div class="scoreboard"><div><span class="stat-label">SCORE</span><strong id="score-value">—</strong></div><span class="stat-divider"></span><div><span class="stat-label">NOTE STREAK</span><strong class="streak-value"><svg><use href="#i-spark"/></svg><span id="streak-value">0</span><small>×</small></strong></div></div>
+          <div class="track-info"><div class="mini-art" id="mini-art"><svg><use href="#i-spark"/></svg></div><div><p class="eyebrow" id="track-label">ON THE MIC</p><h1 id="song-title">Just my voice</h1><p id="song-meta">Sing or hum with no backing track and no time limit.</p></div></div>
+          <div class="scoreboard"><div class="points"><span class="stat-label" id="score-type">SCORE</span><strong id="score-value">—</strong></div><span class="stat-divider"></span><div><span class="stat-label">IN TUNE</span><strong id="accuracy-value">—</strong></div><div><span class="stat-label">COVERAGE</span><strong class="streak-value"><span id="streak-value">—</span></strong></div></div>
         </div>
 
         <div class="pitch-stage">
-          <div class="stage-topline"><span class="stage-label"><span class="pulse-dot"></span> <span id="mode-label">YOUR NEXT GREAT PERFORMANCE</span></span><span class="voice-status" id="voice-status">Mic off <svg><use href="#i-mic"/></svg></span></div>
-          <div class="chart-wrap" id="chart-wrap"><canvas id="pitch-canvas" aria-label="Pitch chart. Turn mic on to set the range."></canvas><div class="hit-label">HIT IT HERE <span>↓</span></div><div class="chart-feedback" id="chart-feedback"></div><div class="chart-range-hint" id="chart-range-hint" aria-hidden="true">Turn mic on to set the range</div><div class="countdown" id="countdown" hidden></div></div>
-          <div class="lyrics" id="lyrics" aria-live="off"><span class="lyrics-previous" id="lyrics-context">NO SONG. NO TIMER.</span><p id="lyrics-current">Just you and your voice</p><span class="lyrics-next" id="lyrics-next">Sing, hum, explore. Stop whenever you like.</span><a id="lyrics-source-link" class="lyrics-source-link" target="_blank" rel="noopener noreferrer" hidden>Read published lyrics</a></div>
-          <div class="stage-legend"><span><i class="legend-target"></i> The melody</span><span><i class="legend-you"></i> Your voice</span><span class="stage-tune" id="tuner-label">Sing to light it up</span></div>
-          <div class="monitor-row"><button type="button" id="monitor-button" class="monitor-button" aria-pressed="false" aria-controls="pitch-canvas"><svg aria-hidden="true"><use href="#i-mic"/></svg>Turn mic on</button><p>See your pitch, even when the song is stopped.</p></div>
+          <div class="stage-topline">
+            <span class="stage-label"><span class="pulse-dot"></span> <span id="mode-label">YOUR NEXT GREAT PERFORMANCE</span></span>
+            <div id="energy-meter">
+              <div class="energy-name">
+                <span id="rating-stars" aria-hidden="true"><i></i><i></i><i></i></span>
+                <strong id="energy-title">Warm up</strong>
+              </div>
+              <div class="energy-track" role="meter" aria-label="Melody matched in the last seven seconds of singing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="energy-fill"></i></div>
+              <span id="energy-value">0%</span>
+            </div>
+            <div id="reward-badge" aria-hidden="true"><span id="reward-label"></span></div>
+            <div id="nova-bank" hidden>
+              <div class="star-tally" title="Collect four diamonds before the gold ring for a perfect trail">
+                <span id="star-chain" aria-hidden="true"></span>
+                <span id="star-bonus">+0</span><span class="bonus-label">bonus</span>
+              </div>
+              <div id="nova-meter" role="group" aria-label="Automatic Supernova" aria-describedby="nova-help" title="Collect nine diamonds to launch Supernova automatically.">
+                <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 1 23.5 13 34 6 27 16.5 39 20 27 23.5 34 34 23.5 27 20 39 16.5 27 6 34 13 23.5 1 20 13 16.5 6 6 16.5 13Z"/></svg>
+                <span class="nova-info">
+                  <span class="nova-copy"><span id="nova-name">Supernova</span> <span id="star-charge">0/9</span></span>
+                  <span id="nova-track"><i id="nova-fill"></i></span>
+                </span>
+              </div>
+              <span class="sr-nova" id="nova-help">The ninth diamond automatically awards 100 bonus points and doubles subsequent star points for eight seconds of melody.</span>
+              <span class="sr-nova" role="status" id="nova-status"></span>
+            </div>
+            <label class="guide-octave" hidden title="Moves the melody on the chart only. Your voice, the music and the score stay the same.">
+              Guide octave
+              <select id="chart-octave" aria-label="Guide octave" aria-controls="pitch-canvas">
+                <option value="auto">Auto</option>
+                <option value="original">Original</option>
+                <option value="lower">One lower</option>
+                <option value="higher">One higher</option>
+              </select>
+            </label>
+          </div>
+          <div class="chart-wrap" id="chart-wrap">
+            <canvas id="galaxy-canvas" aria-hidden="true"></canvas>
+            <div id="lyrics" aria-live="off" role="group" aria-label="Timed words. Choose a word to edit it or practice its line."></div>
+            <canvas id="pitch-canvas" aria-label="Pitch chart. Turn mic on to set the range."></canvas>
+            <div class="hit-label">HIT IT HERE <span>↓</span></div>
+            <div class="chart-feedback" id="chart-feedback"></div>
+            <div class="chart-range-hint" id="chart-range-hint" aria-hidden="true">Turn mic on to set the range</div>
+            <div id="lyrics-empty">Just you and your voice</div>
+          </div>
+          <form id="quick-editor" aria-label="Correct this song" autocomplete="off" hidden>
+            <div id="pitch-fields" class="edit-fields" hidden>
+              <div class="field-pair">
+                <label>From <input id="pitch-from" aria-label="Pitch start time" spellcheck="false"></label>
+                <label>To <input id="pitch-to" aria-label="Pitch end time" spellcheck="false"></label>
+              </div>
+              <div class="field-pair">
+                <button type="button" data-shift="-12" aria-label="Lower an octave">−12</button>
+                <button type="button" data-shift="-1" aria-label="Lower one semitone">−1</button>
+                <output id="shift-label" aria-live="polite">Original</output>
+                <button type="button" data-shift="1" aria-label="Raise one semitone">+1</button>
+                <button type="button" data-shift="12" aria-label="Raise an octave">+12</button>
+              </div>
+              <label>Set note <select id="pitch-note"><option value="">Keep shape</option></select></label>
+              <button type="button" id="pitch-erase" aria-pressed="false" title="Remove this part from the guide and scoring">Erase</button>
+            </div>
+            <div id="lyric-fields" class="edit-fields" hidden>
+              <div class="field-pair">
+                <button type="button" id="line-prev" aria-label="Previous line">‹</button>
+                <output id="line-number"></output>
+                <button type="button" id="line-next" aria-label="Next line">›</button>
+              </div>
+              <input id="lyric-draft" aria-label="Lyric text" maxlength="240">
+              <div class="field-pair">
+                <label>Starts <input id="lyric-at" aria-label="Line start time" spellcheck="false"></label>
+                <button type="button" id="line-earlier" aria-label="Start 50 milliseconds earlier">−</button>
+                <button type="button" id="line-later" aria-label="Start 50 milliseconds later">+</button>
+              </div>
+              <button type="button" id="line-practice">Practice line</button>
+            </div>
+            <div class="edit-actions">
+              <button type="button" id="quick-restore">Restore</button>
+              <button type="button" id="quick-cancel">Cancel</button>
+              <button type="submit" id="quick-save">Save</button>
+            </div>
+            <p id="quick-tip" role="status"></p>
+          </form>
+          <div class="stage-legend"><span><i class="legend-target"></i> The melody</span><span><i class="legend-you"></i> Your voice</span>
+            <div id="quick-tools" hidden>
+              <button class="strip-button" type="button" id="edit-pitch" aria-controls="quick-editor" aria-expanded="false">Edit pitch</button>
+              <button class="strip-button" type="button" id="edit-lyrics" aria-controls="quick-editor" aria-expanded="false">Edit lyrics</button>
+              <button class="strip-button" type="button" id="quick-undo" hidden>↶ Undo</button>
+            </div>
+            <a id="lyrics-source-link" class="lyrics-source-link" target="_blank" rel="noopener noreferrer" hidden>Read published lyrics</a><span class="stage-tune" id="tuner-label">Sing to light it up</span></div>
+          <div class="monitor-row"><button type="button" id="monitor-button" class="monitor-button" aria-pressed="false" aria-controls="pitch-canvas" aria-describedby="mic-reminder"><svg aria-hidden="true"><use href="#i-mic"/></svg>Turn mic on</button><p id="mic-reminder" role="status">Mic off. Turn it on whenever you want to see your pitch.</p></div>
         </div>
 
         <div class="player-bottom">
-          <div class="track-progress" hidden><time id="current-time">0:00</time><div id="progress" class="progress-track"><span id="progress-fill"></span><input id="seek" type="range" min="0" max="42" step="0.01" value="0" aria-label="Song position" aria-valuetext="0:00 of 0:42" title="Drag to seek. Arrow keys move one second."></div><time id="duration-time">0:42</time></div>
-          <div class="controls-row"><div class="control-options"><label class="control-select"><span>Difficulty</span><select id="difficulty" aria-label="Difficulty"><option value="easy">Easy</option><option value="normal" selected>Chill</option><option value="hard">Precise</option></select></label><span class="option-divider"></span><label class="control-select"><span>Vocal key</span><select id="transpose" aria-label="Vocal key"><option value="-12">Octave down</option><option value="-5">Lower · −5</option><option value="0" selected>Original</option><option value="5">Higher · +5</option><option value="12">Octave up</option></select></label><button id="stop-button" class="icon-button" aria-label="Stop performance" hidden><svg><use href="#i-stop"/></svg></button></div><div class="play-actions"><button class="demo-button" id="listen-button"><svg><use href="#i-headphones"/></svg> Listen</button><button class="demo-button" id="demo-button" hidden><svg><use href="#i-play"/></svg> Try demo</button><button class="primary-button" id="start-button" aria-describedby="start-error"><svg><use href="#i-mic"/></svg><span>Start singing</span><span class="button-shortcut">↵</span></button><p id="start-error" class="start-error" role="alert" hidden></p></div></div>
-          <p id="pitch-window-note" class="key-note">Chill · 60 ms pitch smoothing · ±65 cents</p>
+          <div class="track-progress" hidden>
+            <time id="current-time">0:00</time>
+            <div id="progress" class="progress-track">
+              <canvas id="song-map" aria-hidden="true"></canvas>
+              <span id="progress-fill"></span><i id="section-span" hidden></i>
+              <input id="seek" type="range" min="0" max="42" step="0.01" value="0" aria-label="Song position" aria-valuetext="0:00 of 0:42" aria-description="Click or drag to choose a position. Space plays or pauses. Arrow keys move one second.">
+              <output id="seek-preview" aria-hidden="true" hidden></output>
+            </div>
+            <time id="duration-time">0:42</time>
+          </div>
+          <div id="practice-strip" hidden>
+            <button type="button" id="edit-section" class="strip-button"><svg aria-hidden="true"><use href="#i-loop"/></svg><span id="section-name"></span></button>
+            <label class="loop-toggle"><input type="checkbox" id="repeat-section">Loop</label>
+            <button type="button" class="strip-button" id="retry-section">Retry</button>
+            <button type="button" class="strip-button" id="exit-section">Full song</button>
+            <span id="section-result" role="status"></span>
+          </div>
+          <div class="controls-row"><div class="control-options"><label class="control-select"><span>Difficulty</span><select id="difficulty" aria-label="Difficulty" autocomplete="off"><option value="easy" selected>Easy</option><option value="normal">Chill</option><option value="hard">Precise</option></select></label><span class="option-divider"></span>
+            <button type="button" id="practice-button" class="strip-button" aria-haspopup="dialog" hidden><svg aria-hidden="true"><use href="#i-loop"/></svg>Practice a line</button>
+            <label class="control-select" hidden><span>Vocal key</span><select id="transpose" aria-label="Vocal key"><option value="-12">Octave down</option><option value="-5">Lower · −5</option><option value="0" selected>Original</option><option value="5">Higher · +5</option><option value="12">Octave up</option></select></label>
+            <button type="button" id="reset-button" class="strip-button" title="Return to the start and clear this take"><svg aria-hidden="true"><use href="#i-restart"/></svg>Reset</button>
+          </div><div class="play-actions"><button class="demo-button" id="listen-button"><svg><use href="#i-headphones"/></svg> Listen</button><button class="demo-button" id="demo-button" hidden><svg><use href="#i-play"/></svg> Try demo</button><button class="primary-button" id="start-button" aria-describedby="start-error"><svg><use href="#i-play"/></svg><span>Play</span><span class="button-shortcut">↵</span></button><p id="start-error" class="start-error" role="alert" hidden></p></div></div>
+          <div class="sync-controls" id="sync-controls" hidden>
+            <span>Lyrics</span>
+            <button type="button" id="lyrics-earlier" title="Show lyrics 50 ms earlier" aria-label="Show lyrics 50 milliseconds earlier">−</button>
+            <output id="lyrics-delay" aria-live="polite">0 ms</output>
+            <button type="button" id="lyrics-later" title="Show lyrics 50 ms later" aria-label="Show lyrics 50 milliseconds later">+</button>
+            <button type="button" id="lyrics-reset" title="Use the saved word times" aria-label="Reset lyric timing">Reset timing</button>
+          </div>
+          <p id="pitch-window-note" class="key-note">Easy · 120 ms pitch smoothing · ±100 cents</p>
           <p id="key-note" class="key-note" hidden>Uploaded tracks play in their original key.</p>
           <div id="stem-mixer" class="stem-mixer" hidden>
             <label for="backing-level"><span>Backing track</span><input id="backing-level" type="range" min="0" max="100" value="55"><output id="backing-level-output">55%</output></label>
             <label for="vocal-level"><span>Guide vocal</span><input id="vocal-level" type="range" min="0" max="100" value="20"><output id="vocal-level-output">20%</output></label>
-            <p>The guide starts quiet. Both tracks stay in sync with the words and melody.</p>
+            <div class="mix-presets" aria-label="Mix presets" role="group"><button type="button" data-mix="full">Original</button><button type="button" data-mix="soft">Soft guide</button><button type="button" data-mix="solo">Backing only</button></div>
           </div>
           <div class="download-stems" id="download-stems" hidden><a id="download-backing" download="instrumental.wav">Download backing</a><a id="download-vocals" download="vocals.wav">Download vocals</a></div>
           <p id="track-notice" class="track-notice"></p>
@@ -73,22 +182,27 @@
       </section>
       </div>
 
-      <section class="song-library" id="song-library" aria-labelledby="songbook-title"><div class="section-heading"><div><p class="eyebrow">YOUR VOICE. YOUR FAVORITE SONGS.</p><h2 id="songbook-title">Find your first note.</h2></div><span class="library-caption" id="library-caption">0 SAM songs · Just my voice</span></div><section id="songbook-unlock-card" class="songbook-unlock-card" aria-labelledby="songbook-unlock-title"><div class="songbook-unlock-copy"><p class="eyebrow">PRIVATE SONGBOOK · PLAYBACK ONLY</p><h3 id="songbook-unlock-title">Unlock your songbook.</h3><p>Prepared songs, your favorite mix, and room to sing. Just my voice is always ready.</p></div><div class="songbook-unlock-actions"><form id="songbook-password-form" autocomplete="off"><label for="songbook-password">Songbook password</label><div class="songbook-password-row"><input id="songbook-password" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" required disabled><button id="songbook-unlock" class="primary-button" type="submit" disabled>Unlock</button></div></form><button id="songbook-lock" class="secondary-button" type="button" hidden>Lock songbook</button><p id="songbook-status" class="songbook-status" role="status">Loading your songbook…</p><p class="songbook-privacy">Your password is not saved. Songs are opened only while this tab is unlocked.</p></div></section><p id="batch-status" class="batch-status" role="status" hidden></p><div id="song-grid" class="song-grid"></div></section>
+      <section class="song-library" id="song-library" aria-labelledby="songbook-title"><div class="section-heading"><div><p class="eyebrow">YOUR MUSIC</p><h2 id="songbook-title">Songbook</h2></div><span class="library-caption" id="library-caption">0 songs · Just my voice</span></div><section id="songbook-unlock-card" class="songbook-unlock-card" aria-labelledby="songbook-unlock-title"><div class="songbook-unlock-copy"><p class="eyebrow">PRIVATE SONGBOOK · PLAYBACK ONLY</p><h3 id="songbook-unlock-title">Unlock your songbook.</h3><p>Prepared songs, your favorite mix, and room to sing. Just my voice is always ready.</p></div><div class="songbook-unlock-actions"><form id="songbook-password-form" autocomplete="off"><label for="songbook-password">Songbook password</label><div class="songbook-password-row"><input id="songbook-password" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" required disabled><button id="songbook-unlock" class="primary-button" type="submit" disabled>Unlock</button></div></form><button id="songbook-lock" class="secondary-button" type="button" hidden>Lock songbook</button><p id="songbook-status" class="songbook-status" role="status">Loading your songbook…</p><p class="songbook-privacy">Your password is not saved. Songs are opened only while this tab is unlocked.</p></div></section><p id="batch-status" class="batch-status" role="status" hidden></p><div id="song-grid" class="song-grid"></div></section>
 
       <section class="upload-section" id="upload-song" aria-labelledby="upload-title">
-        <div class="upload-copy"><p class="eyebrow">BRING YOUR OWN SONG</p><h2 id="upload-title">Make room for your voice.</h2><p>Upload a song. Meta SAM Audio separates the lead singer so you can keep their voice quiet and sing over the backing.</p><ol class="upload-recipe"><li>Keep a soft guide vocal.</li><li>Follow each word as it lights up.</li><li>Match the singer’s melody on the pitch chart.</li></ol><span id="processor-badge" class="processor-badge" role="status">Connecting to your local processor…</span><button type="button" id="processor-retry" class="processor-retry" hidden>Check processor again</button></div>
+        <div class="upload-copy"><p class="eyebrow">BRING YOUR OWN SONG</p><h2 id="upload-title">Make room for your voice.</h2><p>Prepare a song once on this computer. Keep the stereo backing, turn the singer up or down, and practice as often as you like.</p><ol class="upload-recipe"><li>One model separates the vocals.</li><li>Whisper supplies lyrics and timing.</li><li>Torchcrepe traces the melody.</li></ol><span id="processor-badge" class="processor-badge" role="status">Connecting to your local processor…</span><button type="button" id="processor-retry" class="processor-retry" hidden>Check processor again</button></div>
         <form id="upload-form" class="upload-form">
           <div class="file-drop-zone" id="file-drop-zone">
-            <label for="song-file" class="file-label"><svg aria-hidden="true"><use href="#i-note"/></svg><span>Choose an MP3<span>or drop your song here</span></span></label>
+            <label for="song-file" class="file-label"><svg aria-hidden="true"><use href="#i-note"/></svg><span>Choose a song<span>or drop your file here</span></span></label>
             <input id="song-file" type="file" accept=".mp3,.wav,.flac,.m4a,.ogg,.aac" aria-describedby="file-summary">
             <p id="file-summary" class="file-summary">MP3, WAV, FLAC, M4A, OGG, AAC · up to 200 MB · 15 minutes</p>
           </div>
-          <div class="upload-actions"><label for="upload-language">Lyrics language<select id="upload-language"><option value="">Detect automatically</option><option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="zh">Chinese</option></select></label><button type="submit" id="upload-submit" class="primary-button" disabled><svg><use href="#i-note"/></svg> Prepare my song</button></div>
+          <div class="upload-options">
+            <label for="upload-separator">Vocal separation<select id="upload-separator" disabled><option>Checking models…</option></select></label>
+            <label for="upload-language">Lyrics language<select id="upload-language"><option value="">Detect automatically</option><option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="zh">Chinese</option></select></label>
+          </div>
+          <label id="extra-timing" hidden><input type="checkbox" id="upload-ctc"> Refine English timing with an extra model</label>
+          <div class="upload-actions"><p id="separator-note"></p><button type="submit" id="upload-submit" class="primary-button" disabled><svg><use href="#i-note"/></svg> Prepare my song</button></div>
           <ol class="upload-stages" id="upload-stages" aria-label="Song preparation steps">
             <li data-stage="decoding"><span>1</span>Read song</li><li data-stage="separating"><span>2</span>Lead vocal</li><li data-stage="transcribe"><span>3</span>Timed lyrics</li><li data-stage="pitch"><span>4</span>Pitch guide</li>
           </ol>
-          <div class="upload-progress-row"><progress id="upload-progress" max="100" value="0" aria-label="Song preparation progress" hidden></progress><output id="upload-progress-label"></output></div>
-          <p class="upload-status" id="upload-status" role="status">Checking the processor. Your first song may need to download the audio models.</p>
+          <div class="upload-progress-row"><progress id="upload-progress" max="100" value="0" aria-label="Song preparation progress" hidden></progress><output id="upload-progress-label"></output><button type="button" id="cancel-job" class="strip-button" hidden>Cancel preparation</button></div>
+          <p class="upload-status" id="upload-status" role="status">Checking the local models…</p>
           <a id="upload-ready-link" class="upload-ready-link" href="#stage" hidden>Go to your song <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
           <p class="upload-privacy">Songs stay on this computer. Your microphone is never uploaded.</p>
         </form>
@@ -99,11 +213,105 @@
     <footer><a href="./" class="footer-brand">karaoke coach.</a><span>A tiny stage for a little everyday joy.</span><span>Made for your voice <span class="footer-star">✳</span></span></footer>
   </div>
 
-  <dialog id="help-dialog" class="app-dialog"><button class="dialog-close icon-button" aria-label="Close help"><svg><use href="#i-close"/></svg></button><span class="dialog-kicker">YOUR 30-SECOND SOUNDCHECK</span><h2>You already know<br>how to do this.</h2><ol class="help-steps"><li><span>01</span><div><strong>Bring a song you love.</strong><p>Upload an MP3 and let your computer prepare the backing, guide vocal, lyrics, and melody. Or choose Just my voice to practice without a song or a time limit.</p></div></li><li><span>02</span><div><strong>Find your mix.</strong><p>Click Listen to try the track. Lower the Guide vocal slider as you get comfortable, then click Start singing. Headphones keep the backing out of your mic.</p></div></li><li><span>03</span><div><strong>Meet the bars at the lime line.</strong><p>Higher notes live higher up. Keep your voice close to the melody as it crosses the line. Hum or sing the words. Both work.</p></div></li></ol><p class="help-footnote">Chill mode gives you room to find the pitch. Octave matching is on by default, so sing in your comfortable range.</p><button class="primary-button dialog-done">Let’s sing <svg><use href="#i-arrow"/></svg></button></dialog>
+  <dialog id="play-mic-dialog" class="app-dialog" aria-labelledby="play-mic-title" aria-describedby="play-mic-detail">
+    <button type="button" class="dialog-close icon-button" aria-label="Cancel playback"><svg><use href="#i-close"/></svg></button>
+    <span class="dialog-kicker" id="play-mic-position">READY TO PLAY</span>
+    <h2 id="play-mic-title" tabindex="-1" autofocus>Your mic is off</h2>
+    <p id="play-mic-detail">Turn it on to see your pitch and get a score. Your voice stays in this browser.</p>
+    <p id="play-mic-error" role="alert" hidden></p>
+    <button type="button" class="primary-button" id="play-with-mic"><svg aria-hidden="true"><use href="#i-mic"/></svg><span>Turn on mic &amp; play</span></button>
+    <button type="button" class="secondary-button" id="play-without-mic">Play without mic</button>
+  </dialog>
 
-  <dialog id="settings-dialog" class="app-dialog settings-dialog"><button class="dialog-close icon-button" aria-label="Close settings"><svg><use href="#i-close"/></svg></button><span class="dialog-kicker">MAKE YOURSELF COMFORTABLE</span><h2>Your soundcheck.</h2><div class="settings-row"><label for="volume"><strong>Backing volume</strong><span>Keep it soft enough to hear yourself.</span></label><div class="volume-control"><svg><use href="#i-volume"/></svg><input id="volume" type="range" min="0" max="100" value="55" aria-label="Backing volume"><output id="volume-output">55%</output></div></div><div class="settings-row setting-toggle"><label for="guide"><strong>Melody guide</strong><span>A soft reference tone to sing along with.</span></label><input type="checkbox" id="guide" class="switch" checked></div><div class="settings-row setting-toggle"><label for="octave"><strong>Octave friendly</strong><span>Score in the octave that suits you. The chart shows your actual pitch.</span></label><input type="checkbox" id="octave" class="switch" checked></div><div class="mic-test"><div><svg><use href="#i-mic"/></svg><strong id="mic-test-label">Check your microphone</strong></div><div class="mic-test-actions"><button id="mic-test-button" class="secondary-button">Enable mic</button><output id="mic-test-output">Sing a steady note</output></div><p id="mic-error" role="status"></p></div><p class="help-footnote">Microphone pitch is measured in your browser. Uploaded songs are processed by the local server on this computer.</p></dialog>
+  <dialog id="practice-dialog" class="app-dialog practice-dialog" aria-labelledby="practice-title">
+    <button type="button" class="dialog-close icon-button" aria-label="Close practice"><svg><use href="#i-close"/></svg></button>
+    <span class="dialog-kicker">PHRASE PRACTICE</span>
+    <div class="line-heading">
+      <h2 id="practice-title">Choose a line</h2>
+      <button type="button" id="next-cue" class="strip-button" hidden>Check entrances</button>
+    </div>
+    <div id="line-list" role="group" aria-label="Choose a lyric"></div>
+    <div class="range-editor">
+      <label>From<input id="range-from" type="text" autocomplete="off" spellcheck="false"></label>
+      <label>To<input id="range-to" type="text" autocomplete="off" spellcheck="false"></label>
+      <label class="loop-toggle"><input type="checkbox" id="range-repeat">Loop</label>
+    </div>
+    <p id="range-hint">Use minutes and seconds or just seconds.</p>
+    <label class="loop-toggle range-pickup"><input type="checkbox" id="range-pickup">Play 2 seconds before the line</label>
+    <div class="range-monitor">
+      <button type="button" id="range-mic" class="monitor-button" aria-pressed="false" aria-describedby="range-mic-note">Turn mic on</button>
+      <span id="range-mic-note" role="status">Mic off. No pitch feedback or score.</span>
+    </div>
+    <div class="range-actions">
+      <button type="button" id="range-listen" class="secondary-button"><svg><use href="#i-headphones"/></svg>Listen</button>
+      <button type="button" id="range-sing" class="primary-button" aria-describedby="range-mic-note"><svg><use href="#i-play"/></svg>Sing this part</button>
+    </div>
+    <details id="line-panel"><summary>Correct this lyric</summary>
+      <label for="line-text">Words on this line</label>
+      <textarea id="line-text" rows="2" maxlength="240" spellcheck="false" autocomplete="off"></textarea>
+      <section class="entrance" aria-label="First word timing">
+        <div class="cue-time">
+          <strong>First word</strong>
+          <button type="button" id="cue-earlier" class="strip-button" aria-label="Start 50 milliseconds earlier">−</button>
+          <output id="cue-value">0:00</output>
+          <button type="button" id="cue-later" class="strip-button" aria-label="Start 50 milliseconds later">+</button>
+          <button type="button" id="cue-undo" class="strip-button" disabled>Undo</button>
+        </div>
+        <p id="cue-help">Tap or press Space on the first word. Green marks your cue.</p>
+        <button type="button" id="cue-suggest" class="strip-button" hidden></button>
+        <canvas id="cue-wave" width="1000" height="120" hidden aria-hidden="true"></canvas>
+        <div class="cue-actions">
+          <button type="button" class="secondary-button" id="cue-play">Play vocal</button>
+          <button type="button" class="primary-button" id="cue-mark" disabled>Tap first word</button>
+        </div>
+        <p id="cue-status" role="status"></p>
+      </section>
+      <p>Save when the entrance sounds right. Rewritten lines light up together.</p>
+      <button id="save-line" type="button" class="primary-button">Save line</button>
+      <button id="restore-line" type="button" class="secondary-button">Restore line</button>
+      <p id="line-notice" role="status"></p>
+    </details>
+    <details id="rest-panel"><summary id="rest-summary">Correct the pitch guide</summary>
+      <p id="rest-explanation">Mark an instrumental break to hide pitch targets and skip scoring there. The audio and lyrics stay intact.</p>
+      <div id="review-gaps"></div>
+      <button id="mark-rest" type="button" class="secondary-button">Mark selection as a rest</button>
+      <div id="saved-rests"></div>
+    </details>
+    <p id="range-notice" role="status"></p>
+  </dialog>
 
-  <dialog id="result-dialog" class="app-dialog results-dialog"><button class="dialog-close icon-button" aria-label="Close results"><svg><use href="#i-close"/></svg></button><span class="result-spark">✳</span><p class="dialog-kicker" id="result-kicker">THAT WAS YOUR MOMENT</p><h2 id="result-title">Look at you go.</h2><p class="result-song" id="result-song"></p><strong class="result-score" id="result-score">0</strong><span class="result-score-label">OUT OF 10,000</span><div class="result-stats"><div><strong id="result-accuracy">0%</strong><span>Pitch match</span></div><div><strong id="result-streak">0×</strong><span>Best streak</span></div><div><strong id="result-notes">0</strong><span>Notes hit</span></div></div><p class="help-footnote" id="result-note"></p><div class="result-buttons"><button id="review-song" class="secondary-button">Review song</button><button id="another-song" class="secondary-button">Pick another song</button><button id="play-again" class="primary-button"><svg><use href="#i-restart"/></svg> One more time</button></div></dialog>
+  <dialog id="help-dialog" class="app-dialog"><button class="dialog-close icon-button" aria-label="Close help"><svg><use href="#i-close"/></svg></button><span class="dialog-kicker">YOUR 30-SECOND SOUNDCHECK</span><h2>You already know<br>how to do this.</h2><ol class="help-steps"><li><span>01</span><div><strong>Bring a song you love.</strong><p>Upload an MP3 and let your computer prepare the backing, guide vocal, lyrics, and melody. Or choose Just my voice to practice without a song or a time limit.</p></div></li><li><span>02</span><div><strong>Find your mix.</strong><p>Choose Play to start from the timeline. If the mic is off, turn it on and play or continue without it. Reset clears this take. Lower the Guide vocal slider as you get comfortable. Turn mic on when you want live pitch feedback; headphones keep the backing out of your mic.</p></div></li><li><span>03</span><div><strong>Repeat the tricky part.</strong><p>Tap a word to change it or practice its line. Tap the purple melody to correct a note, or choose Edit pitch and drag across a passage. Drag up or down to shift it. Save to update the guide. Undo reverses your last change.</p></div></li></ol><p class="help-footnote">Follow the purple melody at the lime line. Guide octave adjusts the chart as you sing. Choose One lower or One higher to set it yourself. In tune measures the pitch you sang. Coverage shows how much of the melody you sang. Headphones help the mic hear only you.</p><button class="primary-button dialog-done">Let’s sing <svg><use href="#i-arrow"/></svg></button></dialog>
+
+  <dialog id="settings-dialog" class="app-dialog settings-dialog"><button class="dialog-close icon-button" aria-label="Close settings"><svg><use href="#i-close"/></svg></button><span class="dialog-kicker">MAKE YOURSELF COMFORTABLE</span><h2>Your soundcheck.</h2><div class="settings-row"><label for="volume"><strong>Backing volume</strong><span>Keep it soft enough to hear yourself.</span></label><div class="volume-control"><svg><use href="#i-volume"/></svg><input id="volume" type="range" min="0" max="100" value="55" aria-label="Backing volume"><output id="volume-output">55%</output></div></div><div class="settings-row setting-toggle"><label for="guide"><strong>Melody guide</strong><span>A soft reference tone to sing along with.</span></label><input type="checkbox" id="guide" class="switch" checked></div><div class="settings-row setting-toggle"><label for="octave"><strong>Octave friendly</strong><span>Score the same note in any octave. Guide octave above the chart only changes the display.</span></label><input type="checkbox" id="octave" class="switch" checked></div><div class="settings-row reward-sound">
+      <label for="reward-volume"><strong>In-tune chimes</strong><span>Soft notes for steady singing, jumps and Supernova. Set to 0 to mute.</span></label>
+      <div class="volume-control"><svg aria-hidden="true"><use href="#i-volume"/></svg><input id="reward-volume" type="range" min="0" max="100" value="22" aria-label="In-tune chimes"><output id="reward-volume-output" for="reward-volume">22%</output></div>
+    </div>
+    <div class="settings-row reward-sound">
+      <label for="crowd-volume"><strong>Crowd cheers</strong><span>Applause and cheers for sustained, accurate singing. Set to 0 to mute.</span></label>
+      <div class="volume-control"><svg aria-hidden="true"><use href="#i-volume"/></svg><input id="crowd-volume" type="range" min="0" max="100" value="32" aria-label="Crowd cheers"><output id="crowd-volume-output" for="crowd-volume">32%</output></div>
+    </div>
+    <div class="settings-row setting-toggle">
+      <label for="reward-visuals"><strong>Pitch effects</strong><span>Fly the rocket and light up the sky. Turn this off for a simple pitch dot.</span></label>
+      <input type="checkbox" id="reward-visuals" class="switch" checked>
+    </div>
+    <div class="settings-row setting-toggle">
+      <label for="star-game"><strong>Star trails</strong><span>Diamonds light up a portal. Gold rings bring space visitors. Nine diamonds automatically trigger Supernova and double star points. Applies on your next take.</span></label>
+      <input type="checkbox" id="star-game" class="switch" checked>
+    </div>
+    <a class="effects-guide" href="./effects.html" target="_blank" rel="noopener">See the singing rewards guide ↗</a>
+    <div class="settings-row mic-delay"><label for="mic-offset"><strong>Mic delay (ms)</strong><span>Use a positive value if your voice registers late. Applies on your next take.</span></label><input type="number" id="mic-offset" min="-150" max="500" step="5" value="0"></div><div class="mic-test"><div><svg><use href="#i-mic"/></svg><strong id="mic-test-label">Check your microphone</strong></div><div class="mic-test-actions"><button id="mic-test-button" class="secondary-button">Enable mic</button><output id="mic-test-output">Sing a steady note</output></div><p id="mic-error" role="status"></p><p id="monitor-note" hidden>The mic stays on for practice until you turn it off.</p>
+    <div id="delay-test">
+      <strong>Check audio delay</strong>
+      <p id="delay-help">Enable the mic and use speakers or hold one earbud near the mic. Play three soft tones at a comfortable volume. Stay quiet for three seconds.</p>
+      <div class="delay-buttons">
+        <button id="test-delay" type="button" class="secondary-button" aria-describedby="delay-help" disabled>Play test tones</button>
+        <button id="apply-delay" type="button" class="primary-button" hidden>Use estimate</button>
+      </div>
+      <p id="delay-result" role="status"></p>
+    </div>
+  </div><p class="help-footnote">Microphone pitch is measured in your browser. Uploaded songs are processed by the local server on this computer.</p><button type="button" class="primary-button dialog-done">Back to the stage</button></dialog>
+
+  <dialog id="result-dialog" class="app-dialog results-dialog"><button class="dialog-close icon-button" aria-label="Close results"><svg><use href="#i-close"/></svg></button><span class="result-spark">✳</span><p class="dialog-kicker" id="result-kicker">THAT WAS YOUR MOMENT</p><h2 id="result-title">Look at you go.</h2><p class="result-song" id="result-song"></p><strong class="result-score" id="result-score">0</strong><span class="result-score-label" id="score-breakdown">OUT OF 10,000</span><div id="star-result" hidden></div><div class="result-stats"><div><strong id="result-accuracy">0%</strong><span>In tune</span></div><div><strong id="result-streak">—</strong><span>Coverage</span></div><div><strong id="result-notes">0 s</strong><span>Time sung</span></div></div><p class="help-footnote" id="result-note"></p><button type="button" id="practice-result" hidden><span id="practice-result-title"></span><strong id="practice-result-lyric"></strong><span id="practice-result-hint"></span></button><div class="result-buttons"><button id="review-song" class="secondary-button">Review song</button><button id="another-song" class="secondary-button">Pick another song</button><button id="play-again" class="primary-button"><svg><use href="#i-restart"/></svg> One more time</button></div></dialog>
   <script type="module" src="app.js"></script>
 </body>
 </html>

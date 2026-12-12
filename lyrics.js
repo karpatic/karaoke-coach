@@ -15,11 +15,21 @@ export function normalizeSong(raw) {
     Number.isFinite(note.midi) && note.start >= 0 && note.start < raw.duration)
     .map(note => ({...note, lyric: typeof note.lyric === 'string' ? note.lyric : ''}))
     .sort((a,b) => a.start-b.start);
-  const suppliedPhrases = Array.isArray(raw.phrases) ? raw.phrases : Array.isArray(raw.lyrics) ? raw.lyrics : [];
-  const phrases = suppliedPhrases.filter(phrase =>
+  const validWord = word => word && Number.isFinite(word.start) && Number.isFinite(word.end) &&
+    word.end >= word.start && typeof word.text === 'string';
+  const sameText = value => value.trim().replace(/\s+/g,' ');
+  const suppliedPhrases = Array.isArray(raw.phrases) && raw.phrases.length ? raw.phrases : Array.isArray(raw.lyrics) ? raw.lyrics : [];
+  const flatWords = (Array.isArray(raw.words) ? raw.words : []).filter(validWord).sort((a,b)=>a.start-b.start);
+  const phrases = suppliedPhrases.filter(phrase => phrase &&
     Number.isFinite(phrase.start) && Number.isFinite(phrase.end) && phrase.end > phrase.start && typeof phrase.text === 'string')
-    .map(phrase => ({...phrase, words: Array.isArray(phrase.words) ? phrase.words.filter(word =>
-      Number.isFinite(word.start) && Number.isFinite(word.end) && word.end >= word.start && typeof word.text === 'string') : []}))
+    .map(phrase => {
+      if (Array.isArray(phrase.words) && phrase.words.length) return {...phrase,words:phrase.words.filter(validWord)};
+      // Use a flat-word fallback only when it covers the complete line on the
+      // same clock. Partial/incompatible alignments must not hide phrase text.
+      const candidates = flatWords.filter(word=>word.start >= phrase.start && word.end <= phrase.end);
+      const words = candidates.length && sameText(candidates.map(word=>word.text.trim()).join(' ')) === sameText(phrase.text) ? candidates : [];
+      return {...phrase,words};
+    })
     .sort((a,b) => a.start-b.start);
   return {...raw, title: String(raw.title || 'Untitled upload'), artist: String(raw.artist || 'Your upload'),
     bpm: Number.isFinite(raw.bpm) && raw.bpm > 0 ? raw.bpm : 100, notes, phrases, imported: true};

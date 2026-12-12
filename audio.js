@@ -1,4 +1,22 @@
 /** Browser-local pitch detection and Web Audio backing. No microphone audio is recorded or sent. */
+// currentTime is the rendering clock. Prefer the device's estimated output
+// timestamp for on-screen words and gestures, never for pitch scoring or
+// scheduling. Reject uninitialized, stale or implausible device timestamps.
+export function heardTime(context,eventTime=null,now=performance.now()) {
+  const at=Number.isFinite(eventTime) && Math.abs(eventTime-now)<500 ? eventTime : now;
+  const current=context.currentTime;
+  const stamp=context.getOutputTimestamp?.();
+  if(stamp && stamp.contextTime>0 && Number.isFinite(stamp.performanceTime) &&
+      Math.abs(now-stamp.performanceTime)<300) {
+    const audible=stamp.contextTime+(now-stamp.performanceTime)/1000;
+    if (audible>=current-.75 && audible<=current+.02)
+      return Math.max(0,Math.min(current,audible+(at-now)/1000));
+  }
+  const delay=Number.isFinite(context.outputLatency) && context.outputLatency<=.75 ?
+    Math.max(0,context.outputLatency) : 0;
+  return Math.max(0,Math.min(current,current+(at-now)/1000-delay));
+}
+
 export const midiToFrequency = midi => 440 * Math.pow(2, (midi - 69) / 12);
 export function noteName(midi) {
   if (!Number.isFinite(midi)) return '—';
@@ -6,13 +24,17 @@ export function noteName(midi) {
   return ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'][((rounded % 12) + 12) % 12] + (Math.floor(rounded / 12) - 1);
 }
 
-/** YIN difference detector with parabolic period refinement. midi is fractional, not rounded. */
+/** Centered YIN estimate on the frame's audio clock. MIDI remains fractional. */
 export function detectPitch(samples, sampleRate) {
   if (!samples || samples.length < 256 || !Number.isFinite(sampleRate) || sampleRate <= 0) return null;
-  let power = 0;
-  for (let i = 0; i < samples.length; i++) power += samples[i] * samples[i];
-  const rms = Math.sqrt(power / samples.length);
-  if (rms < 0.008) return null;
+  let power = 0, offset = 0;
+  for (let i = 0; i < samples.length; i++) {
+    power += samples[i] * samples[i];
+    offset += samples[i];
+  }
+  // A microphone's DC offset cannot make a quiet signal audible.
+  const rms = Math.sqrt(Math.max(0, power / samples.length - (offset / samples.length) ** 2));
+  if (!Number.isFinite(rms) || rms < 0.008) return null;
 
   // Voice does not need a 48 kHz detector. Average first to reduce cost and aliasing.
   const step = Math.max(1, Math.floor(sampleRate / 16000));
@@ -32,42 +54,174 @@ export function detectPitch(samples, sampleRate) {
   const minTau = Math.max(2, Math.floor(rate / 1200));
   const maxTau = Math.min(Math.ceil(rate / 65), Math.floor(n / 2) - 1);
   if (maxTau <= minTau) return null;
-  const size = n - maxTau;
+
+  // A tone at the edge of a frame can overlap a rest at its timestamp.
+  // Require the middle 10 ms to carry at least a tenth of the mean power.
+  const middle = Math.floor(n / 2), radius = Math.min(middle, Math.floor(rate * .005));
+  let localPower = 0;
+  for (let i = middle - radius; i < middle + radius; i++) localPower += signal[i] * signal[i];
+  if (localPower < .1 * rms * rms * 2 * radius) return null;
+
+  // Every lag compares the same amount of audio, centered between the two
+  // windows. A 40 ms Hann taper limits bleed across pitch changes. Keep the
+  // full weights on short analyser buffers so bass notes retain enough cycles.
+  const size = Math.min(n - maxTau, Math.floor(rate * .04));
+  const weight = new Float32Array(size);
+  for (let i = 0; i < size; i++) weight[i] = size < rate * .03 ? 1 : 1 - Math.cos(2 * Math.PI * i / size);
   const difference = new Float32Array(maxTau + 1);
-  difference[0] = 1;
-  let running = 0;
+  const raw = new Float32Array(maxTau + 1);
+  let running = 0, candidate = -1, best = .25;
   for (let tau = 1; tau <= maxTau; tau++) {
+    const start = (n - size - tau) >> 1;
     let sum = 0;
     for (let i = 0; i < size; i++) {
-      const delta = signal[i] - signal[i + tau];
-      sum += delta * delta;
+      const delta = signal[start + i] - signal[start + i + tau];
+      sum += delta * delta * weight[i];
     }
+    raw[tau] = sum;
     running += sum;
     difference[tau] = running > 0 ? sum * tau / running : 1;
-  }
-  let candidate = -1;
-  for (let tau = minTau; tau < maxTau; tau++) {
-    if (difference[tau] < 0.15) {
-      while (tau + 1 <= maxTau && difference[tau + 1] < difference[tau]) tau++;
-      candidate = tau;
+
+    // Compare interpolated valley depths. A sharp minimum between samples
+    // otherwise gives an unfair advantage to a longer, near-integer period.
+    const t = tau - 1;
+    if (t < minTau) continue;
+    const a = difference[t-1], b = difference[t], c = difference[t+1];
+    if (b >= a || b > c) continue;
+    const depth = Math.max(0, b - (a-c)**2 / (8 * (a+c-2*b)));
+    if (candidate < 0) {
+      if (depth >= .15) continue;
+      candidate = t;
+      best = depth;
+      // Stop early on a clean match. Allow for the sampling error of a
+      // curved valley, especially at high notes with few samples per cycle.
+      if (b <= .025 + .13 * (a+c)) break;
+    } else if (depth < best * .2 && (Math.abs(t - 2*candidate) <= 2 || Math.abs(t - 3*candidate) <= 2)) {
+      // A dominant second or third harmonic can hide a much stronger repeat.
+      candidate = t;
       break;
     }
+    if (t >= 3*candidate + 2) break;
   }
   if (candidate < 0) {
-    let best = 0.25;
     for (let tau = minTau; tau < maxTau; tau++) {
       if (difference[tau] < best) { best = difference[tau]; candidate = tau; }
     }
+    // With noise, prefer the first nearly equivalent repeat over a later
+    // multiple that happened to match slightly better.
+    for (let t = minTau; t < candidate; t++) {
+      if (difference[t] <= best + .035 && difference[t] < difference[t-1] && difference[t] <= difference[t+1]) {
+        candidate = t;
+        break;
+      }
+    }
   }
   if (candidate < 0) return null;
-  const left = difference[Math.max(1, candidate - 1)];
-  const center = difference[candidate];
-  const right = difference[Math.min(maxTau, candidate + 1)];
+  // Interpolate the raw squared difference to avoid bias from the changing
+  // normalization denominator. Clarity stays on the normalized scale.
+  const left = raw[candidate-1], center = raw[candidate], right = raw[candidate+1];
   const curvature = left - 2 * center + right;
   const correction = Math.abs(curvature) > 1e-10 ? Math.max(-0.5, Math.min(0.5, 0.5 * (left - right) / curvature)) : 0;
   const frequency = rate / (candidate + correction);
   if (frequency < 65 || frequency > 1200 || !Number.isFinite(frequency)) return null;
-  return { frequency, midi: 69 + 12 * Math.log2(frequency / 440), rms, clarity: Math.max(0, Math.min(1, 1 - center)) };
+  return { frequency, midi: 69 + 12 * Math.log2(frequency / 440), rms, clarity: Math.max(0, Math.min(1, 1 - difference[candidate])) };
+}
+
+// Any pair of slider settings is a convex blend of mute, each solo and both
+// stems at unity. Inspect those corners after browser decoding/resampling.
+export async function stereoHeadroom(buffers, suggested = 1, active = () => {}) {
+  const gain = Number.isFinite(suggested) && suggested > 0 ? Math.min(1,suggested) : 1;
+  const channels = Math.max(...buffers.map(b => b.numberOfChannels));
+  let peak = 0;
+  for (let c = 0; c < channels; c++) {
+    const [backing, voice] = buffers.map(b => b.getChannelData(Math.min(c,b.numberOfChannels-1)));
+    const length = Math.max(backing.length, voice.length);
+    for (let start = 0; start < length; start += 1048576) {
+      const end = Math.min(length,start+1048576);
+      for (let i = start; i < end; i++) {
+        const a = backing[i] ?? 0, b = voice[i] ?? 0;
+        peak = Math.max(peak,Math.abs(a),Math.abs(b),Math.abs(a+b));
+      }
+      if (!Number.isFinite(peak)) throw new Error('The decoded stems contain invalid samples.');
+      if (end < length) await new Promise(resolve => setTimeout(resolve,0));
+      active();
+    }
+  }
+  return peak > .95 ? Math.min(gain,.95/peak) : gain;
+}
+
+// Keep the fractional tuning, folding the reference into one bell register.
+// All the partials fit comfortably below 12 kHz, even on high-rate devices.
+function rewardTone(context, midi, level, kind) {
+  const rate = Math.min(context.sampleRate, 24000);
+  const frequency = midiToFrequency(69 + ((midi - 69) % 12 + 12) % 12);
+  const notes = {
+    steady: [[1, 0, 1], [2, .014, .24]],
+    rise:   [[1, 0, 1], [2, .080, .72]],
+    drop:   [[2, 0, .72], [1, .080, 1]],
+    run:    [[1, 0, 1], [1.5, .060, .65], [2, .120, .8]],
+  }[kind];
+  const length = Math.round(.24 * rate);
+  const buffer = context.createBuffer(1, Math.round(notes.at(-1)[1] * rate) + length, rate);
+  const samples = buffer.getChannelData(0);
+  for (const [ratio, delay, weight] of notes) {
+    const start = Math.round(delay * rate);
+    for (let i = 0; i < length; i++) {
+      const t = i / rate, phase = 2 * Math.PI * frequency * ratio * t;
+      const fade = Math.min(1, t / .010, (length - 1 - i) / (.045 * rate));
+      const tone = Math.sin(phase) + .075 * (level - 1) * Math.sin(3 * phase);
+      samples[start + i] += weight * fade * Math.exp(-t / (.05 + .008 * level)) * tone;
+    }
+  }
+  return normalizeChime(buffer);
+}
+
+// An accelerating sweep opens into a chiming octave. The slightly detuned
+// pair at the crest beats gently as the last three higher notes ring out.
+function supernovaTone(context, midi) {
+  const rate = Math.min(context.sampleRate, 24000);
+  const root = midiToFrequency(62 + ((midi - 62) % 12 + 12) % 12);
+  const buffer = context.createBuffer(1, Math.round(1.2 * rate), rate);
+  const samples = buffer.getChannelData(0);
+  const step = 2 * Math.PI * root / rate;
+  let phase = 0;
+  for (let i = 0; i < .31 * rate; i++) {
+    const u = i / (.31 * rate);
+    phase += step * (1 + 3 * u * u);
+    samples[i] = .18 * Math.sin(Math.PI*u)**2 * (Math.sin(phase) + .3 * Math.sin(2*phase));
+  }
+  // Onset (seconds), frequency ratio, weight and decay time.
+  for (const [at, ratio, weight, decay] of [
+    [0, 1, .86, .12], [.078, 1.5, .69, .097], [.142, 2, .7, .085],
+    [.194, 3, .55, .08], [.236, 4, .38, .082],
+    [.29, 2, .87, .24], [.29, 2.009, .32, .21],
+    [.36, 3, .40, .16], [.47, 4, .28, .13], [.61, 6, .16, .10],
+  ]) {
+    const start = Math.round(at * rate);
+    const length = Math.min(samples.length - start, Math.round(decay * 6 * rate));
+    // Sine recurrence keeps the launch cheap on the UI thread.
+    const coefficient = 2 * Math.cos(step * ratio);
+    const falloff = Math.exp(-1 / (rate * decay));
+    let previous = 0, current = Math.sin(step * ratio), amplitude = weight;
+    for (let i = 0; i < length; i++) {
+      const fade = Math.min(1, i / (.009 * rate), (length - i - 1) / (.135 * rate));
+      samples[start + i] += amplitude * fade * previous;
+      const next = coefficient * current - previous;
+      previous = current;
+      current = next;
+      amplitude *= falloff;
+    }
+  }
+  return normalizeChime(buffer);
+}
+
+// Reserve the same small peak within stereoHeadroom's 5% margin for every cue.
+function normalizeChime(buffer) {
+  const samples = buffer.getChannelData(0);
+  let peak = 0;
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+  for (let i = 0; i < samples.length; i++) samples[i] *= .045 / peak;
+  return buffer;
 }
 
 export class AudioEngine {
@@ -84,20 +238,31 @@ export class AudioEngine {
     this.pitchReceivedAt = 0;
     this.pitchValidFrom = -Infinity;
     this.pitchWorkerBusy = false;
-    this.pendingPitchFrame = null;
+    this.pendingPitchFrames = [];
+    this.analyserTimer = null;
+    this.lastCaptureTime = -Infinity;
+    this.onPitchCapture = null;
     this.microphoneVersion = 0;
     this.playing = false;
     this.volume = 0.55;
     this.vocalVolume = 0.2;
     this.preparedSong = null;
+    this.preparedAudioUrls = null;
     this.stemBuffers = null;
+    this.playbackGain = 1;
     this.preparation = null;
     this.audioLoader = null;
     this.loadVersion = 0;
     this.guide = true;
     this.offset = 0;
     this.startedAt = 0;
+    this.playbackEnd = Infinity;
     this.nodes = new Set();
+    this.reward = null;
+    this.crowd = null;
+    this.crowdBuffers = new Map();
+    this.crowdPreparation = null;
+    this.effectBus = null;
     this.timer = null;
     this.pendingEvents = [];
     this.eventIndex = 0;
@@ -128,13 +293,15 @@ export class AudioEngine {
     return this;
   }
   assertMicrophoneSupported() {
-    if (!globalThis.isSecureContext) throw new Error('Singing needs a secure HTTPS connection. Listen still works on this page.');
-    if (!globalThis.navigator?.mediaDevices?.getUserMedia) throw new Error('This browser cannot access a microphone. You can still use Listen, or try Chrome, Edge, or Safari.');
+    if (!globalThis.isSecureContext) throw new Error('Microphone access needs a secure HTTPS connection. Playback still works on this page.');
+    if (!globalThis.navigator?.mediaDevices?.getUserMedia) throw new Error('This browser cannot access a microphone. Playback still works, or try Chrome, Edge, or Safari for pitch feedback.');
   }
   async enableMicrophone() {
     // Fail before creating or resuming audio on unsupported phone connections.
     this.assertMicrophoneSupported();
+    const pendingVersion=this.microphoneVersion;
     await this.init();
+    if (pendingVersion!==this.microphoneVersion) throw new DOMException('Microphone request cancelled.', 'AbortError');
     if (this.stream && this.stream.getAudioTracks().some(track => track.readyState === 'live')) return this;
     const version = ++this.microphoneVersion;
     try {
@@ -163,7 +330,7 @@ export class AudioEngine {
       if (version === this.microphoneVersion) this.releaseMicrophone();
       if (error.name === 'AbortError') throw error;
       if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') throw new Error('Microphone permission was blocked. Allow the microphone in your browser settings, then try again.');
-      if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') throw new Error('No microphone was found. Connect one, or use demo mode.');
+      if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') throw new Error('No microphone was found. Playback still works. Connect one whenever you want pitch feedback.');
       if (error.name === 'NotReadableError') throw new Error('Your microphone is busy. Close other apps using it and try again.');
       throw new Error(error.message || 'Could not connect to your microphone. Try demo mode.');
     }
@@ -187,14 +354,9 @@ export class AudioEngine {
     }
     worker.onmessage = event => {
       if (this.pitchWorker !== worker || version !== this.microphoneVersion || event.data?.type !== 'pitch') return;
-      this.latestPitch = event.data.pitch ? {...event.data.pitch, audioTime: event.data.audioTime} : null;
-      this.pitchReceivedAt = performance.now();
       this.pitchWorkerBusy = false;
-      if (this.pendingPitchFrame) {
-        const pending = this.pendingPitchFrame;
-        this.pendingPitchFrame = null;
-        this._queuePitchFrame(pending);
-      }
+      if (this.pendingPitchFrames.length) this._queuePitchFrame(this.pendingPitchFrames.shift());
+      this._acceptPitchCapture(event.data.pitch,event.data.audioTime);
     };
     worker.onerror = () => {
       if (this.pitchWorker !== worker || version !== this.microphoneVersion) return;
@@ -207,7 +369,9 @@ export class AudioEngine {
     });
     this.pitchNode = node;
     node.port.onmessage = event => {
-      if (version === this.microphoneVersion && this.pitchNode === node && event.data?.type === 'frame') this._queuePitchFrame(event.data);
+      if (version !== this.microphoneVersion || this.pitchNode !== node || event.data?.type !== 'frame') return;
+      this.soundcheck?.capture(event.data);
+      this._queuePitchFrame(event.data);
     };
     this.pitchSink = this.context.createGain();
     this.pitchSink.gain.value = 0;
@@ -221,23 +385,37 @@ export class AudioEngine {
     this.source?.disconnect();
     this._releasePitchWorker();
     this.analyser = this.context.createAnalyser();
-    this.analyser.fftSize = 2048;
+    // Keep at least 32 ms even with a high-rate device and no AudioWorklet.
+    this.analyser.fftSize = this.context.sampleRate>128000 ? 8192 : this.context.sampleRate>64000 ? 4096 : 2048;
     this.analyser.smoothingTimeConstant = 0;
     this.buffer = new Float32Array(this.analyser.fftSize);
     this.source.connect(this.analyser);
     this.pitchMode = 'analyser';
+    // Older browsers lack the worklet clock. Sample independently of rendering,
+    // timestamp each actual read and leave any timer stalls unmeasured.
+    this.analyserTimer = setInterval(() => {
+      if (!this.hasMicrophone || this.context.state !== 'running') return;
+      this.analyser.getFloatTimeDomainData(this.buffer);
+      const at = this.context.currentTime - this.buffer.length / (2*this.context.sampleRate);
+      this._acceptPitchCapture(detectPitch(this.buffer,this.context.sampleRate),at);
+    },20);
   }
   _queuePitchFrame(frame) {
-    if (!this.pitchWorker) return;
+    if (!this.pitchWorker || frame.audioTime < this.pitchValidFrom) return;
     if (this.pitchWorkerBusy) {
-      // Keep only the newest frame if analysis falls behind, never a growing queue.
-      this.pendingPitchFrame = frame;
+      // A short UI stall can deliver several 20 ms captures at once. Preserve
+      // their order but leave a genuine gap if the worker falls >320 ms behind.
+      if (this.pendingPitchFrames.length === 16) this.pendingPitchFrames.shift();
+      this.pendingPitchFrames.push(frame);
       return;
     }
     this.pitchWorkerBusy = true;
     this.pitchWorker.postMessage(frame, [frame.samples.buffer]);
   }
   _releasePitchWorker() {
+    this.soundcheck?.stop();
+    clearInterval(this.analyserTimer);
+    this.analyserTimer = null;
     if (this.pitchNode) {
       this.pitchNode.port.onmessage = null;
       this.pitchNode.port.close();
@@ -246,33 +424,53 @@ export class AudioEngine {
     this.pitchSink?.disconnect();
     this.pitchWorker?.terminate();
     this.pitchNode = this.pitchSink = this.pitchWorker = null;
-    this.latestPitch = null;
+    this.clearCaptures();
     this.pitchWorkerBusy = false;
-    this.pendingPitchFrame = null;
     this.pitchMode = null;
   }
+  clearCaptures(validFrom = this.context?.currentTime ?? 0) {
+    this.pitchValidFrom = validFrom;
+    this.pendingPitchFrames.length = 0;
+    this.lastCaptureTime = -Infinity;
+    this.latestPitch = null;
+    this.pitchReceivedAt = 0;
+  }
+  _acceptPitchCapture(pitch,audioTime) {
+    if (!this.hasMicrophone || this.context?.state !== 'running' || !Number.isFinite(audioTime) ||
+        audioTime < this.pitchValidFrom || audioTime <= this.lastCaptureTime ||
+        audioTime > this.context.currentTime+.005) return;
+    this.lastCaptureTime = audioTime;
+    this.pitchReceivedAt = performance.now();
+    this.latestPitch = Number.isFinite(pitch?.midi) ? {...pitch,audioTime} : null;
+    // Unvoiced captures are observations too. Missing messages are never
+    // replaced with the last observed pitch, even if the tuner still shows it.
+    if (this.playing && audioTime >= this.startedAt) this.onPitchCapture?.({
+      audioTime, songTime:this.offset + (audioTime-this.startedAt),
+      midi:this.latestPitch?.midi ?? null
+    });
+  }
+  pitchTailReady(end) {
+    if (!this.hasMicrophone || !this.playing) return true;
+    const boundary = this.startedAt + (end-this.offset);
+    return this.lastCaptureTime >= boundary-.010 || this.context.currentTime >= boundary+.175;
+  }
   getPitch() {
-    if (!this.hasMicrophone || this.context?.state !== 'running') return null;
-    let pitch;
-    if (this.pitchMode === 'worklet') {
-      pitch = this.latestPitch;
-      if (!pitch || !Number.isFinite(pitch.audioTime) || pitch.audioTime > this.context.currentTime + 0.005) return null;
-      const age = Math.max(this.context.currentTime - pitch.audioTime, (performance.now() - this.pitchReceivedAt) / 1000);
-      // Voiced frames expire across stalls, tab throttling and microphone interruption.
-      if (age < 0 || age > 0.15) return null;
-      pitch = {...pitch, age};
-    } else if (this.analyser) {
-      this.analyser.getFloatTimeDomainData(this.buffer);
-      const detected = detectPitch(this.buffer, this.context.sampleRate);
-      if (!detected) return null;
-      const age = this.buffer.length / this.context.sampleRate / 2;
-      pitch = {...detected, audioTime: this.context.currentTime - age, age};
-    } else return null;
-    if (pitch.audioTime < this.pitchValidFrom) return null;
-    return {...pitch, songTime: this.playing ? this.offset + pitch.audioTime - this.startedAt : null};
+    const pitch = this.latestPitch;
+    if (!this.hasMicrophone || !pitch || this.context?.state !== 'running') return null;
+    const age = Math.max(this.context.currentTime-pitch.audioTime, (performance.now()-this.pitchReceivedAt)/1000);
+    if (age < 0 || age > .15 || pitch.audioTime < this.pitchValidFrom) return null;
+    return {...pitch,age,songTime:this.playing ? this.offset + (pitch.audioTime-this.startedAt) : null};
   }
   getTime() {
-    return this.playing ? Math.max(this.offset, this.offset + this.context.currentTime - this.startedAt) : this.offset;
+    return this.playing ? Math.min(this.playbackEnd,Math.max(this.offset, this.offset + this.context.currentTime - this.startedAt)) : this.offset;
+  }
+  getHeardTime() {
+    if (!this.playing || !this.song?.audio) return this.getTime();
+    // Bluetooth route changes may revise the estimated output time. Let the
+    // cursor wait for the audio to catch up rather than highlighting twice.
+    const position=this.offset+heardTime(this.context)-this.startedAt;
+    this.lastHeard=Math.min(this.playbackEnd,Math.max(this.lastHeard,this.offset,position));
+    return this.lastHeard;
   }
   setVolume(value) {
     this.volume = Math.max(0, Math.min(1, Number(value) || 0));
@@ -288,6 +486,110 @@ export class AudioEngine {
     this.vocalVolume = Math.max(0, Math.min(1, Number(value) || 0));
     if (this.vocalBus) this.vocalBus.gain.setTargetAtTime(this.vocalVolume, this.context.currentTime, 0.025);
   }
+  // Warm up local assets independently of the song. A failed clip can retry
+  // on a later preparation. Never play a delayed cheer when a fetch finishes.
+  async prepareCrowd() {
+    const ctx = this.context;
+    if (!ctx || ctx.state === 'closed') return false;
+    if (this.crowdPreparation) return this.crowdPreparation;
+    const clips = [[2, 'applause.mp3', .045], [3, 'cheer.mp3', .066]];
+    this.crowdPreparation = Promise.all(clips.map(async ([level, file, target]) => {
+      if (this.crowdBuffers.has(level)) return true;
+      try {
+        const response = await fetch(new URL('./crowd/' + file, import.meta.url), {mode:'same-origin'});
+        if (!response.ok) return false;
+        const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+        if (ctx !== this.context || buffer.numberOfChannels !== 1 || buffer.duration > 3) return false;
+        // Bound decoded peaks after any MP3 overshoot and browser resampling.
+        const samples = buffer.getChannelData(0);
+        let peak = 0;
+        for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+        if (!Number.isFinite(peak) || !peak) return false;
+        for (let i = 0; i < samples.length; i++) samples[i] *= target / peak;
+        this.crowdBuffers.set(level, buffer);
+        return true;
+      } catch { return false; }
+    })).then(ready => ready.every(Boolean)).finally(() => {
+      if (this.context === ctx) this.crowdPreparation = null;
+    });
+    return this.crowdPreparation;
+  }
+  _effectOutput() {
+    if (this.effectBus) return this.effectBus;
+    // Simultaneous cheers and chimes share the 5% margin left by stereoHeadroom.
+    // Only soften the loudest peaks. Music and the mic never enter this path.
+    const ctx = this.context;
+    const bus = ctx.createWaveShaper ? ctx.createWaveShaper() : ctx.createGain();
+    if (ctx.createWaveShaper) {
+      bus.curve = Float32Array.from({length:2049}, (_, i) => {
+        const x = i / 1024 - 1;
+        return Math.abs(x) <= .04 ? x : Math.sign(x) * (.04 + .008 * Math.tanh((Math.abs(x) - .04) / .008));
+      });
+    } else bus.gain.value = .4;
+    bus.connect(this.master);
+    this.effectBus = bus;
+    return bus;
+  }
+  playCrowd({level, volume = .32} = {}) {
+    const buffer = this.crowdBuffers.get(level);
+    return !!buffer && this._playEffect('crowd', volume, () => buffer);
+  }
+  playReward({midi, level = 1, kind = 'steady', volume = .22} = {}) {
+    if (this.reward?.supernova || !Number.isFinite(midi) || midi < 0 || midi > 127 || ![1, 2, 3].includes(level) ||
+        !['steady', 'rise', 'drop', 'run'].includes(kind)) return false;
+    return this._playEffect('reward', volume, () => rewardTone(this.context, midi, level, kind));
+  }
+  playSupernova({midi, volume = .22} = {}) {
+    if (this.reward?.supernova) return false;
+    const pitch = Number.isFinite(midi) && midi >= 0 && midi <= 127 ? midi : 69;
+    // Share the chime slot and its mute/stop fade. Give the launch priority.
+    if (!this._playEffect('reward', volume, () => supernovaTone(this.context, pitch))) return false;
+    this.reward.supernova = true;
+    return true;
+  }
+  _playEffect(slot, volume, makeBuffer) {
+    const ctx = this.context;
+    if (!this.playing || ctx?.state !== 'running' || !this.master ||
+        ctx.currentTime < this.startedAt || this.getTime() >= this.playbackEnd ||
+        !Number.isFinite(volume) || volume <= 0) return false;
+    let source, gain;
+    const cleanup = () => {
+      if (this[slot]?.source === source) this[slot] = null;
+      source?.disconnect();
+      gain?.disconnect();
+    };
+    try {
+      source = ctx.createBufferSource();
+      source.buffer = makeBuffer();
+      gain = ctx.createGain();
+      gain.gain.value = Math.sqrt(Math.min(1, volume));
+      source.connect(gain);
+      gain.connect(this._effectOutput());
+      source.onended = cleanup;
+      const when = ctx.currentTime + (this[slot] ? .010 : 0);
+      this._stopEffect(slot);
+      source.start(when);
+      this[slot] = {source, gain};
+      return true;
+    } catch {
+      // Optional audio feedback must never interrupt a take.
+      cleanup();
+      return false;
+    }
+  }
+  stopRewards() { this._stopEffect('reward'); }
+  stopCrowd() { this._stopEffect('crowd'); }
+  _stopEffect(slot) {
+    if (!this[slot]) return;
+    const {source, gain} = this[slot];
+    this[slot] = null;
+    try {
+      const now = this.context.currentTime;
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.linearRampToValueAtTime(0, now + .010);
+      source.stop(now + .010);
+    } catch { source.disconnect(); gain.disconnect(); }
+  }
   cancelPreparation() {
     this.loadVersion++;
     this.preparation?.abort();
@@ -300,6 +602,7 @@ export class AudioEngine {
       this.cancelPreparation();
       this.stemBuffers = null;
       this.preparedSong = null;
+      this.preparedAudioUrls = null;
     }
     this.audioLoader = loader;
   }
@@ -313,19 +616,25 @@ export class AudioEngine {
     }
     this.nodes.clear();
     this.stemBuffers = null;
+    this.playbackGain = 1;
     this.preparedSong = null;
+    this.preparedAudioUrls = null;
     this.song = null;
   }
   async prepareSong(song) {
+    const audioUrls = song.audio ? {instrumental:song.audio.instrumental,vocals:song.audio.vocals} : null;
     const requestedVersion = this.loadVersion;
     await this.init();
     if (requestedVersion !== this.loadVersion) throw new DOMException('Song preparation cancelled.', 'AbortError');
-    if (!song.audio) return;
-    if (this.preparedSong === song.id && this.stemBuffers) return;
+    if (!audioUrls) return;
+    if (this.preparedSong === song.id && this.stemBuffers &&
+        this.preparedAudioUrls?.instrumental === audioUrls.instrumental &&
+        this.preparedAudioUrls?.vocals === audioUrls.vocals) return;
     this.cancelPreparation();
     // Release the previous decoded pair before fetching/decrypting the next one.
     this.stemBuffers = null;
     this.preparedSong = null;
+    this.preparedAudioUrls = null;
     const version = this.loadVersion;
     const controller = new AbortController();
     this.preparation = controller;
@@ -335,9 +644,9 @@ export class AudioEngine {
     try {
       const buffers = await Promise.all(['instrumental', 'vocals'].map(async stem => {
         let bytes;
-        if (this.audioLoader) bytes = await this.audioLoader(song.audio[stem], {signal:controller.signal});
+        if (this.audioLoader) bytes = await this.audioLoader(audioUrls[stem], {signal:controller.signal});
         else {
-          const response = await fetch(song.audio[stem], {signal:controller.signal});
+          const response = await fetch(audioUrls[stem], {signal:controller.signal});
           if (!response.ok) throw new Error(`Could not load the ${stem} track. Try processing the song again.`);
           bytes = await response.arrayBuffer();
         }
@@ -347,8 +656,12 @@ export class AudioEngine {
         return decoded;
       }));
       active();
+      const gain = await stereoHeadroom(buffers,song.analysis?.playbackGain,active);
+      active();
+      this.playbackGain = gain;
       this.stemBuffers = buffers;
       this.preparedSong = song.id;
+      this.preparedAudioUrls = audioUrls;
     } catch (error) {
       controller.abort();
       throw error;
@@ -372,11 +685,7 @@ export class AudioEngine {
     this.offset = offset;
     this.pendingEvents = [];
     this.eventIndex = 0;
-    this.latestPitch = null;
-    this.pitchReceivedAt = 0;
-    this.pendingPitchFrame = null;
-    // An in-flight worker response can still belong to the old recording position.
-    this.pitchValidFrom = this.context?.currentTime ?? 0;
+    this.clearCaptures();
     if (resume && offset < song.duration) this.scheduleSong(song, offset, transpose);
     return offset;
   }
@@ -394,21 +703,22 @@ export class AudioEngine {
     const requested = Number(offsetSeconds);
     this.offset = Number.isFinite(requested) ? Math.max(0, requested) : 0;
     this.startedAt = this.context.currentTime;
+    this.playbackEnd = Infinity;
     this.playing = true;
     this.pendingEvents = [];
     this.eventIndex = 0;
-    this.latestPitch = null;
-    this.pitchReceivedAt = 0;
-    this.pendingPitchFrame = null;
-    this.pitchValidFrom = this.startedAt;
+    this.clearCaptures(this.startedAt);
     return this.offset;
   }
-  scheduleSong(song, offsetSeconds = 0, transpose = 0) {
+  scheduleSong(song, offsetSeconds = 0, transpose = 0, end = song.duration) {
     if (!this.context) throw new Error('Call init() before starting playback.');
     this.pause();
     this.song = song;
     this.offset = Math.max(0, Math.min(song.duration, Number(offsetSeconds) || 0));
+    this.playbackEnd = Number.isFinite(end) ? Math.max(this.offset, Math.min(song.duration,end)) : song.duration;
+    this.lastHeard = this.offset;
     this.startedAt = this.context.currentTime + 0.025;
+    this.clearCaptures(this.startedAt);
     this.playing = true;
     this.pendingEvents = [];
     if (song.audio) {
@@ -417,16 +727,32 @@ export class AudioEngine {
         throw new Error('The audio tracks are not ready. Please try again.');
       }
       for (const [index, buffer] of this.stemBuffers.entries()) {
-        if (this.offset >= buffer.duration) continue;
+        if (this.offset >= buffer.duration || this.offset >= this.playbackEnd) continue;
         const source = this.context.createBufferSource();
         const gain = this.context.createGain();
+        gain.gain.value = this.playbackGain;
+        // An excerpt may begin or end mid-wave. Apply the same tiny fades on
+        // both stems without shifting the playback clock or their balance.
+        const fade = Math.min(.008,(this.playbackEnd-this.offset)/3);
+        if (this.offset > 0) {
+          gain.gain.setValueAtTime(0,this.startedAt);
+          gain.gain.linearRampToValueAtTime(this.playbackGain,this.startedAt+fade);
+        }
+        if (this.playbackEnd < song.duration) {
+          const endAt=this.startedAt+this.playbackEnd-this.offset;
+          gain.gain.setValueAtTime(this.playbackGain,endAt-fade);
+          gain.gain.linearRampToValueAtTime(0,endAt);
+        }
         source.buffer = buffer;
         source.connect(gain);
         gain.connect(index === 0 ? this.backingBus : this.vocalBus);
         const entry = {oscillator: source, gain};
         this.nodes.add(entry);
         source.onended = () => { this.nodes.delete(entry); source.disconnect(); gain.disconnect(); };
-        source.start(this.startedAt, this.offset);
+        // Schedule loop ends on the same clock as both stems. The transport
+        // stays alive briefly so capture centers can reach the last target.
+        if (this.playbackEnd < song.duration || this.playbackEnd < buffer.duration) source.start(this.startedAt, this.offset, this.playbackEnd-this.offset);
+        else source.start(this.startedAt, this.offset);
       }
       return;
     }
@@ -457,7 +783,7 @@ export class AudioEngine {
         }
       }
     }
-    this.pendingEvents = this.pendingEvents.filter(event => event.duration > 0 && event.at < song.duration).sort((a, b) => a.at - b.at);
+    this.pendingEvents = this.pendingEvents.filter(event => event.duration > 0 && event.at < this.playbackEnd).sort((a, b) => a.at - b.at);
     this.eventIndex = 0;
     this._pump();
     this.timer = setInterval(() => this._pump(), 40);
@@ -468,11 +794,15 @@ export class AudioEngine {
     while (this.eventIndex < this.pendingEvents.length && this.pendingEvents[this.eventIndex].at <= horizon) {
       const event = this.pendingEvents[this.eventIndex++];
       const when = Math.max(this.context.currentTime + 0.002, this.startedAt + event.at - this.offset);
-      this._tone(event, when);
+      const remaining = this.startedAt + this.playbackEnd - this.offset - when;
+      if (remaining > 0) this._tone(event, when, remaining);
     }
-    if (this.getTime() >= this.song.duration + 0.35) this.pause();
+    if (this.getTime() >= this.playbackEnd) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
   }
-  _tone(event, when) {
+  _tone(event, when, remaining) {
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
     let frequency = midiToFrequency(event.midi);
@@ -492,6 +822,7 @@ export class AudioEngine {
       if (event.kind === 'kick') { frequency = 105; level = 0.24; duration = 0.14; }
       if (event.kind === 'tick') { frequency = 2400; level = 0.018; duration = 0.035; oscillator.type = 'triangle'; }
     }
+    duration = Math.min(duration,remaining);
     oscillator.frequency.setValueAtTime(frequency, when);
     if (event.kind === 'kick') oscillator.frequency.exponentialRampToValueAtTime(42, when + duration);
     gain.gain.setValueAtTime(0, when);
@@ -502,11 +833,14 @@ export class AudioEngine {
     this.nodes.add(entry);
     oscillator.onended = () => { this.nodes.delete(entry); oscillator.disconnect(); gain.disconnect(); };
     oscillator.start(when);
-    oscillator.stop(when + duration + 0.025);
+    oscillator.stop(when + Math.min(duration + 0.025,remaining));
   }
   pause() {
+    this.stopCrowd();
+    this.stopRewards();
     if (this.playing && this.context) this.offset = Math.min(this.song?.duration ?? Infinity, this.getTime());
     this.playing = false;
+    this.clearCaptures();
     clearInterval(this.timer);
     this.timer = null;
     for (const { oscillator, gain } of this.nodes) {
@@ -520,6 +854,8 @@ export class AudioEngine {
     this.eventIndex = 0;
   }
   releaseMicrophone() {
+    this.stopCrowd();
+    this.stopRewards();
     this.pitchValidFrom = -Infinity;
     this.microphoneVersion++;
     this._releasePitchWorker();
@@ -537,5 +873,9 @@ export class AudioEngine {
     this.releaseMicrophone();
     if (this.context && this.context.state !== 'closed') await this.context.close();
     this.context = null;
+    this.crowdPreparation = null;
+    this.crowdBuffers.clear();
+    this.effectBus?.disconnect();
+    this.effectBus = null;
   }
 }
