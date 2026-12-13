@@ -2,7 +2,7 @@
 <html lang="en" data-library-mode="encrypted">
 <head>
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#121115">
@@ -10,6 +10,8 @@
   <title>Karaoke Coach · Your room. Your stage.</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='17' fill='%23d4f88b'/%3E%3Cpath d='M20 29v9m8-20v30m8-38v44m8-29v15' stroke='%23121115' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="vendor/lights/music/editor.css">
+  <link rel="stylesheet" href="lights.css">
 </head>
 <body>
   <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -182,6 +184,67 @@
       </section>
       </div>
 
+      <section id="lights" class="stage-lights" aria-label="Stage lights">
+        <div class="lights-bar">
+          <button id="lights-toggle" type="button" aria-expanded="false" aria-controls="lights-panel">
+            <span class="lights-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+            Stage lights
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <span id="lights-status" role="status">Preview &amp; Bluetooth</span>
+          <output id="lights-level" aria-live="off" hidden></output>
+          <canvas id="lights-canvas" height="40" aria-label="LED strip preview" hidden></canvas>
+          <button id="lights-connect" type="button" hidden>Connect Bluetooth</button>
+        </div>
+        <div id="lights-panel" hidden>
+          <p id="lights-device" role="status">Loading the Lights preview…</p>
+          <div id="lights-replace" hidden>
+            <span role="alert">Replace the strip’s layered scene? Its original layers can only be reloaded from Lights.</span>
+            <button type="button" id="lights-keep">Keep scene</button>
+            <button type="button" id="lights-accept">Replace scene</button>
+          </div>
+          <div id="lights-tools" hidden>
+            <div class="lights-grid">
+              <label>Follow
+                <select id="lights-source">
+                  <option value="song">Song mix</option>
+                  <option value="both">Song + mic</option>
+                  <option value="mic">Mic only</option>
+                </select>
+              </label>
+              <label>Strip effect<select id="lights-effect"></select></label>
+              <label>Music controls<select id="lights-target"></select></label>
+              <label id="lights-band-label">Frequency
+                <select id="lights-band">
+                  <option value="all">All bands</option>
+                  <option value="bass">Bass</option>
+                  <option value="mids">Mids</option>
+                  <option value="highs">Highs</option>
+                </select>
+              </label>
+              <div id="lights-meters" aria-label="Frequency levels" hidden><span>Bass</span><span>Mids</span><span>Highs</span></div>
+              <label>Depth <output for="lights-depth" aria-live="off">90%</output>
+                <input id="lights-depth" type="range" min="0" max="100" value="90" aria-label="Depth">
+              </label>
+              <label>Sensitivity <output for="lights-sensitivity" aria-live="off">100%</output>
+                <input id="lights-sensitivity" type="range" min="25" max="200" value="100" aria-label="Sensitivity">
+              </label>
+              <label>LED count
+                <input id="lights-led-count" type="number" inputmode="numeric" enterkeyhint="done" placeholder="Auto" min="1" max="1000" step="1" aria-describedby="lights-count-note">
+              </label>
+              <div class="lights-count">
+                <span id="lights-count-note" role="status"></span>
+                <button type="button" id="lights-forget" hidden>Forget count</button>
+              </div>
+            </div>
+            <p id="lights-hint"></p>
+            <div id="lights-params" class="lights-grid" hidden></div>
+            <div id="lights-editor"></div>
+          </div>
+          <button type="button" id="lights-retry" hidden>Retry preview</button>
+        </div>
+      </section>
+
       <section class="song-library" id="song-library" aria-labelledby="songbook-title"><div class="section-heading"><div><p class="eyebrow">YOUR MUSIC</p><h2 id="songbook-title">Songbook</h2></div><span class="library-caption" id="library-caption">0 songs · Just my voice</span></div><section id="songbook-unlock-card" class="songbook-unlock-card" aria-labelledby="songbook-unlock-title"><div class="songbook-unlock-copy"><p class="eyebrow">PRIVATE SONGBOOK · PLAYBACK ONLY</p><h3 id="songbook-unlock-title">Unlock your songbook.</h3><p>Prepared songs, your favorite mix, and room to sing. Just my voice is always ready.</p></div><div class="songbook-unlock-actions"><form id="songbook-password-form" autocomplete="off"><label for="songbook-password">Songbook password</label><div class="songbook-password-row"><input id="songbook-password" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" required disabled><button id="songbook-unlock" class="primary-button" type="submit" disabled>Unlock</button></div></form><button id="songbook-lock" class="secondary-button" type="button" hidden>Lock songbook</button><p id="songbook-status" class="songbook-status" role="status">Loading your songbook…</p><p class="songbook-privacy">Your password is not saved. Songs are opened only while this tab is unlocked.</p></div></section><p id="batch-status" class="batch-status" role="status" hidden></p><div id="song-grid" class="song-grid"></div></section>
 
       <section class="upload-section" id="upload-song" aria-labelledby="upload-title">
@@ -312,6 +375,6 @@
   </div><p class="help-footnote">Microphone pitch is measured in your browser. Uploaded songs are processed by the local server on this computer.</p><button type="button" class="primary-button dialog-done">Back to the stage</button></dialog>
 
   <dialog id="result-dialog" class="app-dialog results-dialog"><button class="dialog-close icon-button" aria-label="Close results"><svg><use href="#i-close"/></svg></button><span class="result-spark">✳</span><p class="dialog-kicker" id="result-kicker">THAT WAS YOUR MOMENT</p><h2 id="result-title">Look at you go.</h2><p class="result-song" id="result-song"></p><strong class="result-score" id="result-score">0</strong><span class="result-score-label" id="score-breakdown">OUT OF 10,000</span><div id="star-result" hidden></div><div class="result-stats"><div><strong id="result-accuracy">0%</strong><span>In tune</span></div><div><strong id="result-streak">—</strong><span>Coverage</span></div><div><strong id="result-notes">0 s</strong><span>Time sung</span></div></div><p class="help-footnote" id="result-note"></p><button type="button" id="practice-result" hidden><span id="practice-result-title"></span><strong id="practice-result-lyric"></strong><span id="practice-result-hint"></span></button><div class="result-buttons"><button id="review-song" class="secondary-button">Review song</button><button id="another-song" class="secondary-button">Pick another song</button><button id="play-again" class="primary-button"><svg><use href="#i-restart"/></svg> One more time</button></div></dialog>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=stage-lights"></script>
 </body>
 </html>

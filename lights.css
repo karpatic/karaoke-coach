@@ -1,0 +1,90 @@
+/* Stage lights share the player's surface and the portable Lights editor. */
+.stage-lights {
+  --strip-bg:#201d26;
+  margin:0 auto;
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:18px;
+  font-size:13px;
+  line-height:1.45;
+}
+.lights-bar,#lights-replace {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.lights-bar {padding:10px 16px}
+.lights-bar #lights-toggle {
+  display:inline-flex;align-items:center;gap:10px;padding:0 3px;
+  border:0;background:none;font:700 17px var(--display);letter-spacing:-.4px;min-height:40px
+}
+#lights-toggle svg {width:16px;height:16px;color:var(--quiet)}
+#lights-toggle[aria-expanded=true] svg {transform:rotate(180deg)}
+.lights-mark {display:flex;gap:3px;align-items:center}
+.lights-mark i {width:6px;height:13px;border-radius:4px;background:#7ae0e1}
+.lights-mark i:nth-child(2) {height:20px;background:var(--purple)}
+.lights-mark i:last-child {height:10px;background:var(--lime)}
+#lights-level {min-width:105px;color:var(--purple);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+#lights-status {color:var(--quiet);font-size:12px}
+#lights[data-live=true] #lights-level {min-width:105px;color:var(--purple);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+#lights-status {color:var(--lime);font-weight:700}
+#lights-canvas {flex:1;min-width:0;width:0;height:38px;background:#100f15;border-radius:10px;padding:0}
+#lights-connect,#lights-replace button,#lights-forget,#lights-retry,
+.lights-grid select,.lights-grid input:not([type=range]),#lights-editor :is(button,select) {
+  min-width:0;max-width:100%;min-height:39px;
+  color:var(--text);background:var(--field);border:1px solid var(--hairline);
+  border-radius:9px;padding:6px 10px;font-size:13px;font-weight:600
+}
+#lights-connect {background:var(--lime);color:#201826;border-color:transparent;padding:8px 15px;font-weight:700}
+#lights[data-live=true] #lights-connect {background:var(--field);border-color:var(--hairline);color:var(--text)}
+.stage-lights button:hover:enabled {filter:brightness(1.18)}
+#lights-panel {padding:0 20px 18px;border-top:1px solid var(--border)}
+#lights-panel p {margin:12px 0;color:var(--quiet);overflow-wrap:anywhere}
+#lights-replace {background:#392a24;padding:12px;color:#ffdcac;border-radius:10px;margin-bottom:14px}
+#lights-replace span {flex:1 1 260px}
+#lights-replace #lights-accept {color:#ffdcac;border-color:#8f6243}
+.lights-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 18px}
+.lights-grid label {display:grid;grid-template-columns:1fr auto;align-items:center;min-width:0;gap:4px;color:#e4dbed;font-weight:600}
+.lights-grid label :is(select,input) {grid-column:1/-1;width:100%;margin:0;min-width:0}
+.lights-grid output {color:var(--lime);font-variant-numeric:tabular-nums}
+.lights-grid input[type=range] {height:39px;cursor:pointer;accent-color:var(--lime)}
+.lights-grid input[type=color] {cursor:pointer;padding:4px}
+.lights-grid input[type=color]::-webkit-color-swatch-wrapper {padding:0}
+.lights-grid input[type=color]::-webkit-color-swatch {border:0;border-radius:5px}
+.lights-count {display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;align-self:end;min-height:39px;color:var(--quiet);font-size:12px}
+#lights-meters {display:flex;min-width:0;align-items:end;gap:8px}
+#lights-meters span {flex:1;padding-bottom:11px;text-align:center;font-size:12px;color:var(--quiet)}
+#lights-meters span::after {content:'';display:block;margin-top:5px;height:4px;border-radius:4px;transform-origin:left;transform:scaleX(var(--signal,0));background:#ff9d81}
+#lights-meters span:nth-child(2)::after {background:#64d5d4}
+#lights-meters span:nth-child(3)::after {background:#c4a1ff}
+#lights-params {grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));border-top:1px solid var(--border);padding-top:14px;margin:14px 0}
+#lights-editor {
+  --music-accent:var(--lime);--music-soft:var(--quiet);--music-surface:var(--strip-bg);
+  --music-line:var(--hairline);--music-bass:#ff9d81;--music-mids:#64d5d4;--music-highs:#c4a1ff;
+  --a:#73dbff;--b:#ffb287;border-top:1px solid var(--border);padding-top:15px
+}
+#lights-editor .music-remove {padding:0;font-size:20px}
+#lights-editor .music-position {color:var(--lime)}
+#lights-editor button[aria-pressed=true] {border-color:var(--lime);color:var(--lime)}
+#lights-editor .music-filter button {padding-inline:2px}
+#lights-editor .music-example {color:var(--lime);border-color:#63724a}
+@media(max-width:800px) {
+  .lights-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+  #lights-panel {padding-inline:14px}
+  .lights-bar {padding:7px 13px;gap:6px 12px}
+  #lights-canvas {order:3;flex-basis:100%;width:100%}
+  #lights-connect {margin-left:auto}
+  .stage-lights {border-radius:14px}
+}
+@media(max-width:530px) {
+  #lights-status {margin-left:auto;font-size:11px}
+  #lights-level {text-align:center;width:100%;order:2}
+  #lights-connect {order:4;width:100%;margin:2px 0 6px}
+  #lights-editor :is(select,button),.lights-grid select {font-size:12px;padding-inline:5px;min-height:42px}
+  #lights-editor .music-route select {padding-inline:3px 0}
+  #lights-meters {gap:4px}
+  #lights-meters span {font-size:11px}
+  .lights-grid {gap:10px}
+  #lights-params {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:370px) {
+  .lights-bar #lights-toggle {font-size:15px;gap:6px}
+  .lights-grid,#lights-params {grid-template-columns:minmax(0,1fr)}
+  #lights-panel {padding-inline:9px}
+}

@@ -18,6 +18,7 @@ import {StarRun,starTrail,CHARGE_MAX,TRAIL_LENGTH,NOVA_SECONDS} from './star-run
 import {StarEffects} from './star-effects.js';
 import {PitchRocket,drawVoiceTrail} from './pitch-rocket.js';
 import {StageEditor} from './stage-editor.js';
+import {stageLights} from './lights.js';
 
 const $ = id => document.getElementById(id);
 const encryptedMode = document.documentElement.dataset.libraryMode === 'encrypted';
@@ -49,6 +50,7 @@ let records = load('encore.records.v2', {});
 let settings = {...{volume:55, vocalVolume:20, guide:true, octave:true, rewardVolume:22, crowdVolume:32, rewardVisuals:true, starGame:true}, ...load('encore.settings.v1', {})};
 let song = NO_SONG;
 let status = 'idle';
+const lights = stageLights(engine, () => ({status, voiceOnly: !!song.noTrack}));
 let demo = false;
 let transpose = 0;
 let time = 0;
@@ -607,6 +609,7 @@ function updateControls() {
 }
 
 function updateMicrophone() {
+  lights.sync();
   const live = engine.hasMicrophone;
   const pending = !!microphoneRequest;
   const waiting = 'Connecting…';
@@ -2468,6 +2471,7 @@ function updateSongbookUnlock() {
 
 function lockSongbook(focusPassword = true) {
   if (!encryptedMode) return;
+  lights.disconnect();
   unlockTicket++;
   librarySession++;
   unlockBusy = false;
